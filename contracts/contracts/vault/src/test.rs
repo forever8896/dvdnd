@@ -19,7 +19,12 @@ struct Setup {
 }
 
 fn setup() -> Setup {
-    let env = Env::default();
+    setup_in(Env::default())
+}
+
+/// The same fixture in a caller-supplied `Env`. The property tests pass one
+/// that writes no snapshot files.
+fn setup_in(env: Env) -> Setup {
     env.mock_all_auths();
     let usdc = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let share = env.register_stellar_asset_contract_v2(Address::generate(&env));
@@ -144,3 +149,5 @@ fn rejects_bad_amounts() {
     s.vault.lock(&s.share, &a, &(10 * U));
     assert!(s.vault.try_unlock(&s.share, &a, &(11 * U)).is_err());
 }
+
+mod properties;

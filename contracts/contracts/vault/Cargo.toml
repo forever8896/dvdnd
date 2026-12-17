@@ -13,3 +13,5 @@ soroban-sdk = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+# Property tests only. Default features are off: the fork and timeout runners are not used.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
