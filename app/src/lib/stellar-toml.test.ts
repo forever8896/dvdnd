@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parse } from "smol-toml";
 import { Exemption, RaiseState, type Listing } from "./chain";
 
 const mockListListings = vi.fn<() => Promise<Listing[]>>();
@@ -22,52 +23,19 @@ vi.mock("@/lib/stellar", async () => {
 
 import { GET } from "@/app/.well-known/stellar.toml/route";
 
-type TomlValue = string | number | boolean;
-type TomlTable = Record<string, TomlValue>;
+type TomlTable = Record<string, unknown>;
+type ParsedToml = Record<string, unknown>;
 
-function parseTomlValue(raw: string): TomlValue {
-  const trimmed = raw.trim();
-  if (trimmed === "true") return true;
-  if (trimmed === "false") return false;
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return JSON.parse(trimmed) as string;
-  }
-  throw new Error(`Unsupported TOML value: ${trimmed}`);
-}
-
-function parseStellarToml(toml: string): {
-  root: TomlTable;
-  documentation: TomlTable;
-  currencies: TomlTable[];
-} {
-  const root: TomlTable = {};
-  const documentation: TomlTable = {};
-  const currencies: TomlTable[] = [];
-  let section: "root" | "documentation" | "currency" = "root";
-
-  for (const rawLine of toml.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    if (line === "[DOCUMENTATION]") {
-      section = "documentation";
-      continue;
-    }
-    if (line === "[[CURRENCIES]]") {
-      section = "currency";
-      currencies.push({});
-      continue;
-    }
-    const eq = line.indexOf("=");
-    if (eq <= 0) throw new Error(`Invalid TOML line: ${line}`);
-    const key = line.slice(0, eq).trim();
-    const val = parseTomlValue(line.slice(eq + 1));
-    if (section === "root") root[key] = val;
-    else if (section === "documentation") documentation[key] = val;
-    else currencies[currencies.length - 1]![key] = val;
-  }
-
-  return { root, documentation, currencies };
+function parseStellarToml(toml: string) {
+  const parsed = parse(toml) as ParsedToml;
+  const root = Object.fromEntries(
+    Object.entries(parsed).filter(([key]) => key !== "DOCUMENTATION" && key !== "CURRENCIES"),
+  ) as TomlTable;
+  return {
+    root,
+    documentation: (parsed.DOCUMENTATION ?? {}) as TomlTable,
+    currencies: (parsed.CURRENCIES ?? []) as TomlTable[],
+  };
 }
 
 function makeListing(overrides: Partial<Listing> = {}): Listing {
