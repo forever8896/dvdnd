@@ -1,11 +1,12 @@
 import "server-only";
 
 // Company lookup across free public business registries, so a company can
-// find itself by name and have its details filled in. Each source is
-// normalised to one record shape. Sources without a key:
+// find itself by name (or KRS number for Poland) and have its details filled in.
+// Each source is normalised to one record shape. Sources without a key:
 //   GLEIF (worldwide, companies with an LEI), France (Recherche d'entreprises,
 //   including filed revenue and profit), Norway (Brønnøysund), Finland (PRH),
-//   Czechia (ARES) and Denmark (cvrapi.dk, one best match per query).
+//   Czechia (ARES), Denmark (cvrapi.dk, one best match per query), Estonia
+//   (e-Business Register) and Poland (KRS open API, lookup by KRS number).
 // The UK's Companies House is used when COMPANIES_HOUSE_API_KEY is set.
 
 import { isoNumeric } from "./iso3166";
@@ -14,7 +15,7 @@ import { sectorFromNace } from "./sectors";
 export type RegistryRecord = {
   /** Stable key: source + registry id. */
   key: string;
-  source: "gleif" | "fr" | "no" | "fi" | "cz" | "dk" | "gb" | "ee";
+  source: "gleif" | "fr" | "no" | "fi" | "cz" | "dk" | "gb" | "ee" | "pl";
   /** The registry's name, as shown to the user. */
   registry: string;
   /** The company's number in that registry (SIREN, org.nr, Y-tunnus, IČO, CVR, LEI…). */
@@ -335,6 +336,153 @@ async function estonia(q: string): Promise<RegistryRecord[]> {
   return (r.data ?? []).slice(0, 6).map(eeRecord);
 }
 
+// ── Poland: KRS open API (api-krs.ms.gov.pl, lookup by KRS number) ─────
+type PlPkdItem = {
+  opis?: string | null;
+  kodDzial?: string | null;
+  kodKlasa?: string | null;
+  kodPodklasa?: string | null;
+};
+
+type PlAddress = {
+  ulica?: string | null;
+  nrDomu?: string | null;
+  nrLokalu?: string | null;
+  miejscowosc?: string | null;
+  kodPocztowy?: string | null;
+};
+
+export type PlKrsResponse = {
+  odpis?: {
+    naglowekA?: {
+      numerKRS?: string | null;
+      dataRejestracjiWKRS?: string | null;
+      dataWykresleniaZKRS?: string | null;
+      stanPozycji?: number | null;
+    };
+    dane?: {
+      dzial1?: {
+        danePodmiotu?: {
+          nazwa?: string | null;
+          formaPrawna?: string | null;
+        };
+        siedzibaIAdres?: {
+          siedziba?: { miejscowosc?: string | null };
+          adres?: PlAddress;
+          adresStronyInternetowej?: string | null;
+        };
+      };
+      dzial3?: {
+        przedmiotDzialalnosci?: {
+          przedmiotPrzewazajacejDzialalnosci?: PlPkdItem[];
+          przedmiotPozostalejDzialalnosci?: PlPkdItem[];
+        };
+      };
+      dzial6?: {
+        likwidacja?: unknown[];
+        postepowanieUpadlosciowe?: unknown[];
+        rozwiazanieUniewaznienie?: unknown[];
+      };
+    };
+  };
+};
+
+/** Normalise a Polish KRS query (e.g. "6865", "KRS 0000006865") to 10 digits, or null if not a KRS number. */
+export function normalizeKrs(q: string): string | null {
+  const cleaned = q.trim().replace(/^krs[\s:#-]*/i, "").replace(/[\s-]+/g, "");
+  if (!/^\d{1,10}$/.test(cleaned) || /^0+$/.test(cleaned)) return null;
+  return cleaned.padStart(10, "0");
+}
+
+function plDate(s: string | null | undefined): string | null {
+  if (!s) return null;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (iso) return s.trim();
+  const dmy = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s.trim());
+  return dmy ? `${dmy[3]}-${dmy[2]!.padStart(2, "0")}-${dmy[1]!.padStart(2, "0")}` : null;
+}
+
+/** Combine Polish PKD division + class into a 4-digit NACE code when present (PKD aligns with NACE at 4 digits). */
+export function pkdToNace(item: PlPkdItem | null | undefined): string | null {
+  if (!item?.kodDzial) return null;
+  const dzial = item.kodDzial.replace(/\D/g, "").padStart(2, "0");
+  const klasa = (item.kodKlasa ?? "").replace(/\D/g, "");
+  return klasa ? `${dzial}${klasa.padStart(2, "0")}` : dzial;
+}
+
+function plAddress(a: PlAddress | null | undefined): string | null {
+  if (!a) return null;
+  const street = a.ulica ? title(a.ulica.replace(/^UL\.\s*/i, "").trim()) : null;
+  const house = a.nrDomu ? (a.nrLokalu ? `${a.nrDomu}/${a.nrLokalu}` : a.nrDomu) : null;
+  const line1 = [street, house].filter(Boolean).join(" ").trim();
+  const line2 = [a.kodPocztowy?.trim(), a.miejscowosc ? title(a.miejscowosc.trim()) : null].filter(Boolean).join(" ").trim();
+  const full = [line1, line2].filter(Boolean).join(", ");
+  return full || null;
+}
+
+export function plRecord(raw: PlKrsResponse, fallbackKrs?: string): RegistryRecord | null {
+  const odpis = raw.odpis;
+  const nag = odpis?.naglowekA;
+  const d1 = odpis?.dane?.dzial1;
+  const d3 = odpis?.dane?.dzial3?.przedmiotDzialalnosci;
+  const d6 = odpis?.dane?.dzial6;
+  const krs = normalizeKrs(nag?.numerKRS ?? fallbackKrs ?? "");
+  const rawName = d1?.danePodmiotu?.nazwa?.trim();
+  if (!krs || !rawName) return null;
+
+  const pkd = d3?.przedmiotPrzewazajacejDzialalnosci?.[0] ?? d3?.przedmiotPozostalejDzialalnosci?.[0] ?? null;
+  const nace = pkdToNace(pkd);
+  const pkdCode = pkd?.kodDzial
+    ? [pkd.kodDzial, pkd.kodKlasa, pkd.kodPodklasa].filter(Boolean).join(".")
+    : null;
+  const rawCity = d1?.siedzibaIAdres?.siedziba?.miejscowosc ?? d1?.siedzibaIAdres?.adres?.miejscowosc ?? null;
+  const rawWeb = d1?.siedzibaIAdres?.adresStronyInternetowej?.trim().toLowerCase() ?? null;
+  const hasWindingUp =
+    Boolean(d6?.likwidacja?.length) ||
+    Boolean(d6?.postepowanieUpadlosciowe?.length) ||
+    Boolean(d6?.rozwiazanieUniewaznienie?.length);
+  const active =
+    (nag?.stanPozycji == null || nag.stanPozycji === 1) &&
+    !nag?.dataWykresleniaZKRS &&
+    !hasWindingUp;
+
+  return {
+    key: `pl:${krs}`,
+    source: "pl",
+    registry: "Krajowy Rejestr Sądowy (Poland)",
+    id: krs,
+    idLabel: "KRS",
+    name: title(rawName),
+    country: 616,
+    city: rawCity ? title(rawCity.trim()) : null,
+    address: plAddress(d1?.siedzibaIAdres?.adres),
+    sector: sectorFromNace(nace),
+    activity: pkdCode ?? (pkd?.opis ? title(pkd.opis) : null),
+    founded: plDate(nag?.dataRejestracjiWKRS),
+    employees: null,
+    website: site(rawWeb),
+    lei: null,
+    active,
+    accounts: null,
+    url: `https://wyszukiwarka-krs.ms.gov.pl/dane-szczegolowe-podmiotu;numerKRS=${krs};typ=P`,
+  };
+}
+
+async function poland(q: string): Promise<RegistryRecord[]> {
+  const krs = normalizeKrs(q);
+  if (!krs) return [];
+  const url = `https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/${krs}?rejestr=P&format=json`;
+  const res = await fetch(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT),
+    next: { revalidate: 3600 },
+  });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  const rec = plRecord((await res.json()) as PlKrsResponse, krs);
+  return rec ? [rec] : [];
+}
+
 // ── GLEIF: worldwide, companies with an LEI ────────────────────────────
 type GleifRecord = {
   id: string;
@@ -388,15 +536,15 @@ export async function leiFor(registryId: string, country: number): Promise<strin
   return r.data.map(fromGleif).find((x) => x.country === country && x.active)?.lei ?? null;
 }
 
-const SOURCES = { fr: france, no: norway, fi: finland, cz: czechia, dk: denmark, gb: britain, ee: estonia, gleif } as const;
-export const COUNTRY_SOURCE: Record<number, keyof typeof SOURCES> = { 250: "fr", 578: "no", 246: "fi", 203: "cz", 208: "dk", 826: "gb", 233: "ee" };
+const SOURCES = { fr: france, no: norway, fi: finland, cz: czechia, dk: denmark, gb: britain, ee: estonia, pl: poland, gleif } as const;
+export const COUNTRY_SOURCE: Record<number, keyof typeof SOURCES> = { 250: "fr", 578: "no", 246: "fi", 203: "cz", 208: "dk", 826: "gb", 233: "ee", 616: "pl" };
 
 /** Which sources a search uses: a country's own registry plus GLEIF, or every keyless one. */
 function sourcesFor(country?: number): (keyof typeof SOURCES)[] {
   const own = country ? COUNTRY_SOURCE[country] : undefined;
   if (own) return [own, "gleif"];
   if (country) return ["gleif"];
-  return ["fr", "no", "fi", "cz", "ee", "gb", "gleif"];
+  return ["fr", "no", "fi", "cz", "ee", "pl", "gb", "gleif"];
 }
 
 const norm = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -414,9 +562,11 @@ export async function searchRegistries(q: string, country?: number) {
     if (twin) n.lei = twin.lei;
   }
   const nq = norm(q);
+  const krsQ = normalizeKrs(q);
   const score = (r: RegistryRecord) => {
     const n = norm(r.name);
-    return (n === nq ? 0 : n.startsWith(nq) ? 1 : n.includes(nq) ? 2 : 3) + (r.active ? 0 : 4) + (r.source === "gleif" ? 0.5 : 0);
+    const idHit = norm(r.id) === nq || (r.source === "pl" && krsQ !== null && r.id === krsQ);
+    return (n === nq || idHit ? 0 : n.startsWith(nq) ? 1 : n.includes(nq) ? 2 : 3) + (r.active ? 0 : 4) + (r.source === "gleif" ? 0.5 : 0);
   };
   // Best matches first; within a tier, take turns across registries so one country doesn't crowd out the rest.
   const ranked = [...national, ...gleifOnly].sort((a, b) => Math.floor(score(a)) - Math.floor(score(b)));
@@ -450,6 +600,8 @@ export async function lookupById(source: string, id: string): Promise<RegistryRe
       return czRecord(await json<CzSubject>(`https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${encodeURIComponent(clean)}`));
     case "ee":
       return (await estonia(clean)).find((r) => r.id === clean) ?? null;
+    case "pl":
+      return (await poland(clean))[0] ?? null;
     default:
       return null;
   }
