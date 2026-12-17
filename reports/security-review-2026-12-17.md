@@ -17,32 +17,32 @@
 
 ## Executive Summary
 
-An independent code and invariant review of the five Soroban contracts, the Groth16 residence circuit, and the deployment/governance scripts identified **15 findings**: **3 Critical**, **6 High**, **3 Medium**, and **3 Low / Informational**.
+An independent code and invariant review of the five Soroban contracts, the Groth16 residence circuit, and the deployment/governance scripts identified **15 findings**: **3 Critical**, **3 High**, **6 Medium**, **2 Low**, and **1 Informational**.
 
-All **12 Critical, High, and Medium findings** have been filed as individual GitHub issues (#45–#56) and verified with **16 executable Soroban Rust unit tests** (`soroban-sdk 28.0.0`, `rustc 1.94.1`) running strictly in Soroban's local in-memory test environment (`Env::default()`).
+All **12 Critical, High, and Medium findings** have been filed as individual GitHub issues (#45–#56) and verified with **16 executable Soroban Rust unit tests** (`soroban-sdk 28.0.0`, `rustc 1.94.1`) running strictly in Soroban's local in-memory test environment (`Env::default()`). Live testnet governance wiring was additionally verified on-chain against Stellar Testnet RPC and Horizon at ledger `6,303,665`.
 
 - **Executable PoC branch:** https://github.com/pnthuc/dvdnd/tree/poc/security-review-2026-12-17
 - **Passing CI verification run (73/73 contract tests, `cargo fmt --check`, `clippy -D warnings`, WASM builds, circuits, app):** https://github.com/pnthuc/dvdnd/actions/runs/49970608704
 
 ### Findings Summary
 
-| ID | Severity | Contract / Area | Title | Issue | Focus Area |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **F-01** | **Critical** | `vault` | Permissionless `distribute()` allows 1-stroop period rollover and dividend sandwiching | #45 | Vault accounting |
-| **F-02** | **Critical** | `offering` | Compliance freeze is not persisted and can be bypassed via `authorize_holder()` or `claim_tokens()` | #46 | SAC admin / authorize |
-| **F-03** | **Critical** | `offering`, `scripts/testnet` | Unverified SAC and unlocked classic issuer bypass fixed-supply and transfer restrictions | #47 | SAC admin / minting |
-| **F-04** | **High** | `offering`, `vault` | Compliance `freeze_holder()` and `clawback()` can target the dividend vault | #48 | SAC clawback / vault |
-| **F-05** | **High** | `offering` | `unfreeze_holder()` authorizes arbitrary ineligible accounts past the holder cap | #49 | SAC authorize |
-| **F-06** | **High** | `registry` | `verify()` can unsuspend a council-suspended company and overwrite signed agreement terms | #50 | Timelock / council |
-| **F-07** | **High** | `timelock`, `gate`, `scripts/testnet` | Governance delay bypasses, missing `MIN`/`MAX` delay bounds, and un-timelocked deploy wiring | #51 | Timelock / council |
-| **F-08** | **High** | `offering` | Small Reg S or expired-attestation holders gain permanent 506(c) eligibility via `self_certify()` | #52 | SAC authorize / 506(c) |
-| **F-09** | **High** | All 5 contracts | Short 14-day/120-day TTLs and unextended read-only entries risk archival during 365-day lock-ups and periods | #53 | Storage TTL & rent |
-| **F-10** | **Medium** | `vault` | Permissionless `start_period()` lets the first primary claimer capture 100% of Period 1 dividends | #54 | Vault accounting |
-| **F-11** | **Medium** | `offering` | Zero-token rounding truncation burns small investor USDC and panics lock-up claims | #55 | Offering minting |
-| **F-12** | **Medium** | `gate`, `circuits` | Pre-registration `revoke()` is ineffective, past-`now` tolerance extends expired credentials, and `check_vk` accepts degenerate keys | #56 | Gate / ZK |
-| **F-13** | **Low** | `vault` | Cumulative rounding dust is stranded in `vault` and zero-balance callers persist zombie `Position` entries | Report only | Vault accounting / storage |
-| **F-14** | **Low** | `offering` | Compliance deadlock on frozen vault-locked holders, `authorize_holder()` works on non-succeeded raises, and suspended companies can still finalize open raises | Report only | Offering / compliance |
-| **F-15** | **Informational** | `offering`, `gate`, `vault` | Unchecked `deadline + REG_D_LOCKUP_SECS`, no duplicate-leaf check in `gate.add_credential`, and `vault` does not reject `token == usdc` | Report only | Hardening |
+| ID | Severity | Required Privilege | Contract / Area | Title | Issue | Focus Area |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **F-01** | **Critical** | Unprivileged (1 stroop USDC) | `vault` | Permissionless `distribute()` allows 1-stroop period rollover and dividend sandwiching | #45 | Vault accounting |
+| **F-02** | **Critical** | Frozen holder (unprivileged) | `offering` | Compliance freeze is not persisted and can be bypassed via `authorize_holder()` or `claim_tokens()` | #46 | SAC admin / authorize |
+| **F-03** | **Critical** | Verified/Active company owner | `offering`, `scripts/testnet` | Unverified SAC and unlocked classic issuer bypass fixed-supply and transfer restrictions | #47 | SAC admin / minting |
+| **F-04** | **Medium** | Per-raise `compliance` account | `offering`, `vault` | Compliance `freeze_holder()` and `clawback()` can target the dividend vault | #48 | SAC clawback / vault |
+| **F-05** | **Medium** | Per-raise `compliance` account | `offering` | `unfreeze_holder()` authorizes arbitrary ineligible accounts past the holder cap | #49 | SAC authorize |
+| **F-06** | **High** | Platform `verifier` hot key | `registry` | `verify()` can unsuspend a council-suspended company and overwrite signed agreement terms | #50 | Timelock / council |
+| **F-07** | **High** | Platform `gate.admin` key / 2-of-3 council / Deployer | `timelock`, `gate`, `scripts/testnet` | Live `gate` admin bypasses timelock, missing `Timelock` `MIN`/`MAX` bounds, and out-of-date `deploy.sh` wiring | #51 | Timelock / council |
+| **F-08** | **High** | Any existing raise holder | `offering` | Small Reg S or expired-attestation holders gain permanent 506(c) eligibility via `self_certify()` | #52 | SAC authorize / 506(c) |
+| **F-09** | **Medium** | None (time / inactivity) | All 5 contracts | Short 14-day/120-day TTLs and unextended read-only entries require archival restoration during 365-day lock-ups and periods | #53 | Storage TTL & rent |
+| **F-10** | **Medium** | Unprivileged (first claimer) | `vault` | Permissionless `start_period()` lets the first primary claimer capture 100% of Period 1 dividends | #54 | Vault accounting |
+| **F-11** | **Medium** | Unprivileged investor / company owner | `offering` | Zero-token rounding truncation burns small investor USDC and panics lock-up claims | #55 | Offering minting |
+| **F-12** | **Medium** | Unprivileged investor (`revoke`/past-`now`); `gate.admin` (`set_vk`) | `gate`, `circuits` | Pre-registration `revoke()` is ineffective, past-`now` tolerance extends expired credentials, and `check_vk` accepts degenerate keys | #56 | Gate / ZK |
+| **F-13** | **Low** | Unprivileged | `vault` | Cumulative rounding dust is stranded in `vault` and zero-balance callers persist zombie `Position` entries | Report only | Vault accounting / storage |
+| **F-14** | **Low** | Per-raise `compliance` / Unprivileged / Suspended owner | `offering` | Compliance deadlock on frozen vault-locked holders, `authorize_holder()` works on non-succeeded raises, and suspended companies can still finalize open raises | Report only | Offering / compliance |
+| **F-15** | **Informational** | Company owner / `gate.admin` / Unprivileged | `offering`, `gate`, `vault` | Unchecked `deadline + REG_D_LOCKUP_SECS`, no duplicate-leaf check in `gate.add_credential`, and `vault` does not reject `token == usdc` | Report only | Hardening |
 
 ---
 
@@ -57,13 +57,14 @@ Each of the five focus areas listed in #12 is summarized below before the detail
 
 ### 2. `timelock` + the 2-of-3 Council (Can Any Upgrade or Admin Change Skip the Delay?)
 - **Contract WASM upgrades:** None of the five contracts expose `env.deployer().update_current_contract_wasm(...)`. On-chain WASM upgrades are impossible; upgrading requires deploying new contract instances and updating client configuration.
-- **Admin changes skipping the delay:** **Yes — multiple paths currently skip `Timelock` entirely:**
-  1. `scripts/testnet/deploy.sh` deploys `registry` and `offering` with `--admin "$COUNCIL"` directly (never deploying or wiring `Timelock`) and deploys `gate` with single hot key `--admin "$(addr "$ADMIN")"` (**F-07**).
-  2. `gate` is not governed by `Timelock`, allowing instant `set_vk()` and `set_admin()` by a single key (**F-07**).
-  3. `registry::verify()` lets the single hot key `verifier` immediately revert a council/timelocked `suspend()` (`Suspended -> Verified -> Active`) and overwrite signed agreement terms (**F-06**).
-  4. `offering::set_raise_compliance()` changes per-raise compliance immediately in one step without delay (**F-07**).
-  5. Classic 2-of-3 `council` (`high-threshold = 2` in `council.sh`) lets any 2 signers rotate L1 signers via `SetOptions` instantly without calling `Timelock.set_proposer` (**F-07**).
-  6. Even when `Timelock` is wired, `Timelock` allows `delay = 0` (instant execution) and `delay = u64::MAX` (permanent overflow bricking), ignores trailing args in `apply_own`, and never expires stale queued calls (**F-07**).
+- **Live testnet `registry` & `offering` wiring (verified on-chain at ledger `6,303,665`):** Consistent with `ARCHITECTURE.md:103` and `/docs/governance`, the live testnet `registry` (`CCL5...Y2TZ`) and `offering` (`CCJC...SX5P`) **are** administered by `TIMELOCK` (`CCHX...GCGZ`, `proposer = COUNCIL`, `delay = 600s`). Live `registry` and `offering` admin calls do **not** currently skip the timelock delay.
+- **Out-of-date deployment script (`scripts/testnet/deploy.sh`):** `deploy.sh:23, 42` still passes `--admin "$COUNCIL"` directly to `registry` and `offering` without deploying or wiring `Timelock` (**F-07**). Because `app/src/lib/config.ts:5` directs mainnet operators to `scripts/testnet/deploy.sh (STELLAR_NETWORK=mainnet)`, an unmodified fresh/mainnet deployment would omit `Timelock`.
+- **Live paths that *do* skip the delay or weaken `Timelock`:**
+  1. **`gate` is un-timelocked on-chain:** Verified at ledger `6,303,665` that live `gate` (`CBPU...DB7N`) has `Admin = GA2TYYT6HJ76EFLHAL5CXSDYAX3VND6XBTB6HLXHGQ4S3SMDWZYWDGS4` (the same single hot platform key as `registry.Verifier`), allowing instant `set_vk()` and `set_admin()` without `Timelock` or council (**F-07**).
+  2. `registry::verify()` lets that single hot `verifier` key immediately revert a timelocked council `suspend()` (`Suspended -> Verified -> Active`) and overwrite signed agreement terms (**F-06**).
+  3. `offering::set_raise_compliance()` changes per-raise compliance immediately in one step without delay (**F-07**).
+  4. Verified on Horizon Testnet that live `COUNCIL` (`GAS3...ZWVV`) has `high_threshold = 2` (matching `council.sh:18-19`), letting any 2 of 3 signers rotate L1 council signers via `SetOptions` instantly without calling `Timelock.set_proposer` (**F-07**).
+  5. `Timelock` itself allows `delay = 0` (instant execution) and `delay = u64::MAX` (permanent overflow bricking), ignores trailing args in `apply_own`, and never expires stale queued calls (**F-07**).
 
 ### 3. `gate` (Nullifier Handling, Root History, `eligible_until`, Revocation)
 - **Verified sound:** Canonical scalar-field checks (`< r`) are properly enforced on `nullifier`, `scope`, and `leaf`; `Roots` only holds Poseidon outputs (`< r`); `address_hash` is genuinely constrained in the circuit (`address_hash_sq <== address_hash * address_hash`) and `VK_IC[4]` in `fixtures/residence.rs` is non-zero (`0x122e38dd...`).
@@ -74,8 +75,8 @@ Each of the five focus areas listed in #12 is summarized below before the detail
 - **Confirmed issues:** Permissionless `distribute()` allows any holder with 1 stroop of USDC to force an immediate period rollover and sandwich company dividends with zero lock duration (**F-01**); permissionless `start_period()` lets the first primary-raise claimer capture 100% of Period 1 dividends (**F-10**); `offering::clawback` targeting `vault` breaks solvency (**F-04**); `PeriodStart` entries get a 14-day TTL and are never extended (**F-09**); rounding dust strands USDC and zero-balance `claim()` writes zombie `Position` entries (**F-13**); `token == usdc` is not rejected (**F-15**).
 
 ### 5. Storage TTL and Rent (Can Any Critical Entry Expire and Brick a Raise?)
-- **Yes — systemic archival risk across all 5 contracts (**F-09**):** Four contracts (`offering`, `vault`, `timelock`, `registry`) use a **14-day** `TTL_EXTEND_TO` (`241,920` ledgers) despite **365-day** Reg D lock-ups and annual dividend periods; `gate` uses 30-day instance TTL and 120-day persistent TTL against a 365-day `ELIGIBILITY_PERIOD`.
-- **Protocol 23+ (CAP-66) nuance:** While Soroban auto-restores archived persistent entries in the **read-write (RW)** footprint (at higher fee cost), **read-only (RO)** persistent gets fail when archived until the caller submits a separate `RestoreFootprintOp` for every archived key. Write-once keys like `vault::PeriodStart(token, p)`, `offering::TokenRaise`, `offering::Holder`, `offering::LockupFrozen`, `offering::SelfCertified`, `offering::Attested`, `gate::Eligible`, and `registry::Company` (on `owner_if_active`) are never refreshed on reads, and none of the five constructors bump instance TTL.
+- **Not permanently bricked (recoverable):** Across all five contracts, **zero `temporary()` storage entries** exist—every key is `instance()` or `persistent()`. Under Soroban state archival (Protocol 20+ / Protocol 23+ CAP-66), expired persistent and instance entries are **archived, not permanently deleted**, and can always be restored on-chain. No raise or locked balance is permanently unrecoverable due to TTL expiry alone.
+- **Extra restore steps, fees, and broken unassisted client flows (**F-09**):** Four contracts (`offering`, `vault`, `timelock`, `registry`) use a **14-day** `TTL_EXTEND_TO` (`241,920` ledgers) despite **365-day** Reg D lock-ups and annual dividend periods; `gate` uses 30-day instance TTL and 120-day persistent TTL against a 365-day `ELIGIBILITY_PERIOD`. Archived **read-write (RW)** entries auto-restore in Protocol 23+ at extra fee cost, whereas archived **read-only (RO)** persistent entries (`vault::PeriodStart`, `offering::TokenRaise`/`Holder`/`SelfCertified`/`Attested`, `gate::Eligible`/`Nullifier`, `registry::Company` in `owner_if_active`) fail standard calls until a separate `RestoreFootprintOp` transaction is submitted (and `app/src/` currently implements no automatic `RestoreFootprintOp` flow). None of the five constructors bump instance TTL.
 
 ---
 
@@ -84,6 +85,7 @@ Each of the five focus areas listed in #12 is summarized below before the detail
 ### [F-01] Critical — Permissionless `Vault::distribute()` Allows 1-Stroop Period Rollover and Dividend Sandwiching
 
 - **Issue:** #45
+- **Required Privilege:** Unprivileged (any external account holding 1 stroop of USDC; attacker also locks share tokens to sandwich)
 - **Location:** `contracts/contracts/vault/src/lib.rs:222-260`
 - **Focus Area:** Vault accounting
 
@@ -152,6 +154,7 @@ fn poc_f01_permissionless_distribute_sandwich_steals_dividend() {
 ### [F-02] Critical — Compliance Freeze Is Not Persisted and Can Be Bypassed via `authorize_holder()` or `claim_tokens()`
 
 - **Issue:** #46
+- **Required Privilege:** Frozen holder (unprivileged; or any caller for `release()` after lock-up)
 - **Location:** `contracts/contracts/offering/src/lib.rs:526-557, 607-626, 630-647`
 - **Focus Area:** `offering` as SAC admin (authorize paths)
 
@@ -235,6 +238,7 @@ fn poc_f02_claim_during_lockup_rearms_release_over_compliance_freeze() {
 ### [F-03] Critical — Unverified SAC and Unlocked Classic Issuer Bypass Fixed-Supply and Transfer Restrictions
 
 - **Issue:** #47
+- **Required Privilege:** Verified/Active company owner (untrusted with respect to fixed-supply and transfer-restriction invariants, which `offering` explicitly guarantees by code against the issuer)
 - **Location:** `contracts/contracts/offering/src/lib.rs:347-354`, `scripts/testnet/demo-company.sh:21-27`
 - **Focus Area:** `offering` as SAC admin (minting & fixed supply)
 
@@ -319,11 +323,15 @@ invoke "$SHARE_SAC" "$ISSUER" -- set_admin --new_admin "$OFFERING" >/dev/null
 
 ---
 
-### [F-04] High — Compliance `freeze_holder()` and `clawback()` Can Target the Dividend Vault
+### [F-04] Medium — Compliance `freeze_holder()` and `clawback()` Can Target the Dividend Vault
 
 - **Issue:** #48
+- **Required Privilege:** Per-raise `compliance` account (`raise.terms.compliance`, set by the issuing company at `open_raise()` — typically the company itself or its transfer agent)
 - **Location:** `contracts/contracts/offering/src/lib.rs:363, 630-647, 671-687`
 - **Focus Area:** SAC clawback / authorize + vault accounting
+
+#### Severity Rationale
+Lowered from **High** to **Medium** because exploitation requires the raise's privileged `compliance` account rather than an unprivileged caller. It remains **Medium** (rather than Low) because the blast radius is severe and irreversible: a single operational mistake (notably, `vault` appears as a top share-token holder in Horizon `/accounts?asset=...`, which the compliance console queries per `ARCHITECTURE.md:97`) or a compromised/rogue issuer compliance key permanently breaks vault share solvency or freezes the vault for every investor in the raise with no unlock path during lock-up.
 
 #### Root Cause
 `open_raise()` authorizes `config.vault` on the share SAC (`lib.rs:363`) so `vault` can custody locked share tokens. Although `clawback()`'s doc comment warns *"Tokens locked in the vault must be unlocked first"* (`lib.rs:670`), neither `freeze_holder()` nor `clawback()` checks `holder == config.vault`.
@@ -374,11 +382,15 @@ Reject `holder == config(&env).vault || holder == env.current_contract_address()
 
 ---
 
-### [F-05] High — `unfreeze_holder()` Authorizes Arbitrary Ineligible Accounts Past the Holder Cap
+### [F-05] Medium — `unfreeze_holder()` Authorizes Arbitrary Ineligible Accounts Past the Holder Cap
 
 - **Issue:** #49
+- **Required Privilege:** Per-raise `compliance` account (`raise.terms.compliance`, set by the issuing company at `open_raise()` — typically the company itself or its transfer agent)
 - **Location:** `contracts/contracts/offering/src/lib.rs:650-666`
 - **Focus Area:** `offering` as SAC admin (authorize paths)
+
+#### Severity Rationale
+Lowered from **High** to **Medium** because triggering `unfreeze_holder()` requires the raise's privileged `compliance` account rather than an unprivileged caller. It remains **Medium** because `compliance` is intended only to freeze/unfreeze/claw back holders within the raise's on-chain securities rules—not to act as an unrestricted trustline-authorization backdoor that bypasses `check_eligible()`, `max_holders` (§12(g)), prior-freeze checks, and `RaiseState::Succeeded`.
 
 #### Root Cause
 `unfreeze_holder(raise_id, holder, reason)` checks only `raise.terms.compliance.require_auth()`, non-empty `reason`, and `timestamp >= raise.terms.lockup_until`, then unconditionally calls `sac.set_authorized(&holder, &true)`. It never verifies that `holder` was previously frozen, is a recorded `DataKey::Holder`, meets `check_eligible()`, stays within `raise.terms.max_holders`, or that `raise.state == RaiseState::Succeeded`.
@@ -422,6 +434,7 @@ Require `DataKey::ComplianceFrozen(raise_id, holder)` (from **F-02**) and `DataK
 ### [F-06] High — `Registry::verify()` Can Unsuspend a Council-Suspended Company and Overwrite Signed Agreement Terms
 
 - **Issue:** #50
+- **Required Privilege:** Platform `verifier` hot key (`DVDND_ADMIN_SECRET`, single server key — lower privilege than the 2-of-3 timelocked council, yet able to override a council suspension and enable company owner agreement re-signing)
 - **Location:** `contracts/contracts/registry/src/lib.rs:146-153, 157-186`
 - **Focus Area:** `timelock` + 2-of-3 council
 
@@ -485,23 +498,39 @@ If unsuspending a company is required operationally, expose a separate `admin`-o
 
 ---
 
-### [F-07] High — Governance Delay Bypasses, Missing `MIN`/`MAX` Delay Bounds, and Un-Timelocked Deploy Wiring
+### [F-07] High — Live `gate` Admin Bypasses Timelock, Missing `Timelock` `MIN`/`MAX` Bounds, and Out-of-Date `deploy.sh` Wiring
 
 - **Issue:** #51
-- **Location:** `contracts/contracts/timelock/src/lib.rs:75-83, 118-134, 169-188`, `contracts/contracts/gate/src/lib.rs:187-197`, `scripts/testnet/deploy.sh:22-43`, `scripts/testnet/council.sh:14-19`
+- **Required Privilege:** Platform `gate.admin` single hot key (`GA2TYY...GS4`) for instant `gate::set_vk`/`set_admin`; 2-of-3 `council` for L1 `SetOptions` signer rotation and `Timelock` `delay = 0` / `u64::MAX`; deployer running unmodified `scripts/testnet/deploy.sh`
+- **Location:** `contracts/contracts/timelock/src/lib.rs:75-83, 118-134, 169-188`, `contracts/contracts/gate/src/lib.rs:187-197`, `scripts/testnet/deploy.sh:22-43`, `scripts/testnet/council.sh:14-19`, `app/src/lib/config.ts:5`
 - **Focus Area:** `timelock` + 2-of-3 council
 
+#### Live Testnet On-Chain Verification (Ledger `6,303,665`)
+Direct inspection of live instance storage on Stellar Testnet (`https://soroban-testnet.stellar.org`) and account signers on Horizon Testnet (`https://horizon-testnet.stellar.org`) for the contract IDs in `deployments/testnet.env` and `app/src/lib/config.ts` separates live governance state from script drift:
+
+| Live Testnet Entity | Address | On-Chain Admin / Config (Ledger `6,303,665`) | Status vs. Docs (`ARCHITECTURE.md:103`, `/docs/governance`) |
+| :--- | :--- | :--- | :--- |
+| `registry` | `CCL5K3BT...E66Y2TZ` | `Admin = CCHX6UXE...LEEEGCGZ` (`TIMELOCK`); `Verifier = GA2TYYT6...ZYWDGS4` | **Timelocked on-chain** (does **not** skip delay on live testnet) |
+| `offering` | `CCJCRABW...DKYISX5P` | `Config.admin = CCHX6UXE...LEEEGCGZ` (`TIMELOCK`) | **Timelocked on-chain** (does **not** skip delay on live testnet) |
+| `timelock` | `CCHX6UXE...LEEEGCGZ` | `Proposer = GAS3HWOI...JBVZWVV` (`COUNCIL`); `Delay = 600` (10 min) | Matches docs |
+| `gate` | `CBPU52XU...TCLGDB7N` | `Admin = GA2TYYT6...ZYWDGS4` (same single hot G-account as `registry.Verifier`) | **Skips `Timelock` & council live on-chain** |
+| `council` | `GAS3HWOI...JBVZWVV` | Master weight `0`; 3 signers weight `1`; thresholds `low=2, med=2, high=2` | 2-of-3 can rotate L1 signers via `SetOptions` without `Timelock` |
+
 #### Root Cause
-End-to-end review of `timelock`, `gate`, and the deployment scripts shows six governance defects:
-1. **`deploy.sh` never deploys or wires `Timelock`:** `deploy.sh:23, 42` pass `--admin "$COUNCIL"` directly to `registry` and `offering`, bypassing `Timelock` completely.
-2. **`gate` is controlled by a single un-timelocked hot key:** `deploy.sh:36` sets `gate` admin to `$(addr "$ADMIN")`, giving one operational key instant control over `gate::set_vk()` and `gate::set_admin()`.
-3. **No `MIN_DELAY` or `MAX_DELAY` in `Timelock`:** `__constructor` (`lib.rs:75`) and `apply_own::set_delay` (`lib.rs:174-178`) accept `delay = 0` (same-ledger execution) and `delay = u64::MAX` (causing `env.ledger().timestamp() + delay(&env)` in `schedule()` at `lib.rs:83` to overflow and permanently brick governance).
-4. **No call expiry (`GRACE_PERIOD`) and ignored trailing args in `apply_own`:** Queued calls stay executable forever unless cancelled; `apply_own` inspects only `call.args.get(0)` without verifying `call.args.len() == 1`, allowing duplicate `set_delay`/`set_proposer` calls with trailing junk arguments to produce distinct call IDs and bypass `Error::AlreadyScheduled`.
-5. **Classic 2-of-3 council signer rotation skips `Timelock`:** `council.sh:18-19` sets `--high-threshold 2`, so any 2 of 3 signers can replace council signers on Layer 1 via classic `SetOptions` with zero timelock delay.
-6. **Single-step role transfers:** `timelock::set_proposer`, `registry::set_admin`, `offering::set_admin`, `offering::set_raise_compliance`, and `gate::set_admin` transfer control in one call with no `accept_*` step.
+Separating **(A) live admin/contract defects** from **(B) out-of-date deployment scripting**:
+
+**A. Live governance delay bypasses and `Timelock` contract defects (hold on live deployment):**
+1. **`gate` is controlled by a single un-timelocked hot key on-chain:** Live `gate` admin is `GA2TYYT6...ZYWDGS4` (matching `deploy.sh:36`), giving one server hot key instant control over `gate::set_vk()` and `gate::set_admin()` with zero delay and no council approval.
+2. **No `MIN_DELAY` or `MAX_DELAY` in `Timelock`:** `__constructor` (`lib.rs:75`) and `apply_own::set_delay` (`lib.rs:174-178`) accept `delay = 0` (same-ledger execution) and `delay = u64::MAX` (causing `env.ledger().timestamp() + delay(&env)` in `schedule()` at `lib.rs:83` to overflow and permanently brick governance).
+3. **No call expiry (`GRACE_PERIOD`) and ignored trailing args in `apply_own`:** Queued calls stay executable forever unless cancelled; `apply_own` inspects only `call.args.get(0)` without verifying `call.args.len() == 1`, allowing duplicate `set_delay`/`set_proposer` calls with trailing junk arguments to produce distinct call IDs and bypass `Error::AlreadyScheduled`.
+4. **Classic 2-of-3 council signer rotation skips `Timelock`:** Verified live on Horizon (`high_threshold = 2`, matching `council.sh:18-19`), so any 2 of 3 signers can replace council signers on Layer 1 via classic `SetOptions` with zero timelock delay.
+5. **Single-step role transfers:** `timelock::set_proposer`, `registry::set_admin`, `offering::set_admin`, `offering::set_raise_compliance`, and `gate::set_admin` transfer control in one call with no `accept_*` step (and `set_raise_compliance` executes immediately for per-raise compliance).
+
+**B. Out-of-date deployment script (`scripts/testnet/deploy.sh`):**
+6. **`deploy.sh` does not deploy or wire `Timelock`:** While the live testnet `registry` and `offering` were subsequently handed over to `TIMELOCK`, `deploy.sh:23, 42` still deploys both with `--admin "$COUNCIL"` directly. Because `app/src/lib/config.ts:5` instructs mainnet operators to run `scripts/testnet/deploy.sh (STELLAR_NETWORK=mainnet)`, an unmodified mainnet deployment would ship `registry` and `offering` without `Timelock`.
 
 #### Impact
-Admin changes and verifying-key replacements can execute with zero public notice window, and a single bad `set_delay(u64::MAX)` call permanently bricks the timelock contract.
+On the live testnet deployment, `registry` and `offering` admin calls properly go through `Timelock` (`600s` delay), but `gate::set_vk()` / `gate::set_admin()` and L1 council signer rotation can execute with zero delay, a misconfigured `set_delay(u64::MAX)` permanently bricks `Timelock`, and running `deploy.sh` unmodified for mainnet would deploy `registry` and `offering` un-timelocked.
 
 #### Proof of Concept
 Verified `delay = 0`, trailing-arg `AlreadyScheduled` bypass, and `u64::MAX` overflow bricking in `contracts/contracts/timelock/src/test.rs` (`poc_f07_zero_delay_and_trailing_args_and_overflow_brick`, passing in CI run `49970608704`):
@@ -565,6 +594,7 @@ fn poc_f07_zero_delay_and_trailing_args_and_overflow_brick() {
 ### [F-08] High — Small Reg S or Expired-Attestation Holders Gain Permanent 506(c) Eligibility via `self_certify()`
 
 - **Issue:** #52
+- **Required Privilege:** Any existing raise holder (unprivileged investor who invested any small amount, e.g., `$10`, via Reg S or a later-expired verifier attestation)
 - **Location:** `contracts/contracts/offering/src/lib.rs:405-423, 804-819`
 - **Focus Area:** `offering` as SAC admin (authorize / exemption enforcement)
 
@@ -623,9 +653,10 @@ Persist an explicit `DataKey::MetSelfCertMinimum(u32, Address)` flag inside `inv
 
 ---
 
-### [F-09] High — Short 14-Day / 120-Day TTLs and Unextended Read-Only Entries Risk Archival During 365-Day Lock-Ups and Periods
+### [F-09] Medium — Short 14-Day / 120-Day TTLs and Unextended Read-Only Entries Require Archival Restoration During 365-Day Lock-Ups and Periods
 
 - **Issue:** #53
+- **Required Privilege:** None (occurs naturally with ledger progression / inactivity)
 - **Location:**
   - `contracts/contracts/offering/src/lib.rs:38-40, 289-313, 384, 543-547, 840-878`
   - `contracts/contracts/vault/src/lib.rs:19-21, 125-127, 204-208, 246-250, 298-314`
@@ -637,29 +668,26 @@ Persist an explicit `DataKey::MetSelfCertMinimum(u32, Address)` flag inside `inv
 #### Root Cause
 Storage TTLs across all five contracts are dramatically shorter than the protocol's business lifecycles:
 
-| Contract | Instance TTL | Persistent TTL | Actual Lifecycle Horizon | Critical Unextended / RO Keys |
-| :--- | :--- | :--- | :--- | :--- |
-| `offering` | 14d (not bumped in `__constructor`, `set_admin`, `set_listing_fee`) | 14d | 365d Reg D lock-up + multi-year raises | `TokenRaise` (RO in `open_raise`), `Holder` / `SelfCertified` / `Attested` (RO in `check_eligible`), `LockupFrozen` (365d wait), `Contribution` |
-| `vault` | 14d (not bumped in `__constructor`, `claim`) | 14d | 365d dividend periods | `PeriodStart(token, p)` (written once, never bumped, `.unwrap()` RO in `settle()`), `Pool`, `Position` |
-| `timelock` | 14d (not bumped in `__constructor`, `execute`, `cancel`) | 14d | Configurable `delay` (can exceed 14d) | `Call(id)` (hardcoded 14d TTL even if `delay > 14d`) |
-| `registry` | 14d (not bumped in `__constructor`, `set_admin`, `set_verifier`) | 14d | Multi-year company lifecycle | `Company(id)` (RO in `owner_if_active()` without bump) |
-| `gate` | 30d (not bumped in `__constructor`, `set_admin`, `set_vk`, `revoke`) | 120d | 365d `ELIGIBILITY_PERIOD`; permanent `Nullifier` | `Eligible(investor)` (RO in `is_eligible()`), `Nullifier(n)` (RO in `is_nullifier_used()`) |
+| Contract | Instance TTL | Persistent TTL | Temporary Keys | Actual Lifecycle Horizon | Critical Unextended / RO Keys |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `offering` | 14d (not bumped in `__constructor`, `set_admin`, `set_listing_fee`) | 14d | 0 | 365d Reg D lock-up + multi-year raises | `TokenRaise` (RO in `open_raise`), `Holder` / `SelfCertified` / `Attested` (RO in `check_eligible`), `LockupFrozen` (365d wait), `Contribution` |
+| `vault` | 14d (not bumped in `__constructor`, `claim`) | 14d | 0 | 365d dividend periods | `PeriodStart(token, p)` (written once, never bumped, `.unwrap()` RO in `settle()`), `Pool`, `Position` |
+| `timelock` | 14d (not bumped in `__constructor`, `execute`, `cancel`) | 14d | 0 | Configurable `delay` (can exceed 14d) | `Call(id)` (hardcoded 14d TTL even if `delay > 14d`) |
+| `registry` | 14d (not bumped in `__constructor`, `set_admin`, `set_verifier`) | 14d | 0 | Multi-year company lifecycle | `Company(id)` (RO in `owner_if_active()` without bump) |
+| `gate` | 30d (not bumped in `__constructor`, `set_admin`, `set_vk`, `revoke`) | 120d | 0 | 365d `ELIGIBILITY_PERIOD`; permanent `Nullifier` | `Eligible(investor)` (RO in `is_eligible()`), `Nullifier(n)` (RO in `is_nullifier_used()`) |
 
-Under Soroban Protocol 23+ (CAP-66), persistent entries are archived rather than deleted, and entries in the **read-write (RW)** footprint can auto-restore (for an extra fee). However, entries accessed in the **read-only (RO)** footprint **cannot** auto-restore and fail simulation/execution until the caller submits an explicit `RestoreFootprintOp` for every archived key. In particular:
-- If a holder locks in Period 1 (`pending_from = 2`) and waits for an annual dividend, `PeriodStart(token, 2)` archives after 14 days; `vault::settle()` reads it RO and `.unwrap()`s.
-- A Reg D investor's `LockupFrozen`, `Holder`, `SelfCertified`, and `TokenRaise` archive after 14 days while locked for 365 days.
-- A `gate` user's `Eligible` entry archives at day 120 despite a 365-day `ELIGIBILITY_PERIOD`.
-- Newly deployed contract instances (which never bump instance TTL in `__constructor`) archive after the network minimum TTL if idle.
+#### Impact: Extra Restore Step / Cost vs. Permanent Bricking
+- **Not permanently bricked (recoverable):** All five contracts use **only `instance()` and `persistent()` storage** (zero `temporary()` entries). Under Soroban state archival, expired persistent and instance entries are archived rather than permanently deleted and can always be restored on-chain. No raise, escrow, vault position, or eligibility record is permanently unrecoverable due to TTL expiry alone. Accordingly, severity is **Medium** (lowered from High).
+- **Extra fee on read-write (RW) archival (Protocol 23+ / CAP-66):** Archived persistent/instance entries accessed in the RW footprint (e.g., `Raise` on `finalize()`, `Pool`/`Position` on `lock()`/`unlock()`/`claim()`, `Call` on `execute()`) auto-restore at execution time, adding unexpected restoration fees and footprint resource overhead.
+- **Extra `RestoreFootprintOp` transaction required for read-only (RO) keys:** Archived persistent entries accessed in the **RO** footprint (`vault::PeriodStart(token, p)` inside `settle()`, `offering::TokenRaise`/`Holder`/`SelfCertified`/`Attested`, `registry::Company` inside `owner_if_active()`, and `gate::Eligible`/`Nullifier`) cannot auto-restore during a read-only access. Standard calls fail simulation/execution until the caller or operator submits a separate `RestoreFootprintOp` transaction (and `app/src/` currently implements no automatic `RestoreFootprintOp` flow).
 
-#### Impact
-Quiet raises, annual dividend pools, long lock-ups, and multi-week timelock proposals stall when critical RO keys or contract instances archive, breaking standard wallet/app transactions unless out-of-band `RestoreFootprintOp` recovery is built and executed.
-
-#### Proof of Concept
-Verified across 4 contracts in CI run `49970608704`:
-- `offering::test::poc_f09_offering_ttl_shorter_than_lockup`
-- `vault::test::poc_f09_vault_period_start_ttl_short_and_unextended`
-- `timelock::test::poc_f09_timelock_call_ttl_shorter_than_delay`
-- `gate::test::poc_f09_gate_eligible_ttl_shorter_than_period`
+#### Proof of Concept (What Was Reproduced vs. Protocol Analysis)
+- **Reproduced in local `Env::default()` tests (CI run `49970608704`):** The four tests below directly assert the exact TTL ledger counts written by the contracts (`soroban_sdk::testutils::storage::Persistent::get_ttl`), proving each key's TTL is far shorter than its business lifecycle (`241,920` ledgers / 14d vs. 365-day lock-ups, annual dividend periods, and a 30-day timelock delay; `2,073,600` ledgers / 120d vs. `365d` `ELIGIBILITY_PERIOD`):
+  - `offering::test::poc_f09_offering_ttl_shorter_than_lockup`
+  - `vault::test::poc_f09_vault_period_start_ttl_short_and_unextended`
+  - `timelock::test::poc_f09_timelock_call_ttl_shorter_than_delay`
+  - `gate::test::poc_f09_gate_eligible_ttl_shorter_than_period`
+- **Not reproduced against live archival state:** We did **not** run a live Soroban RPC / `stellar-core` archival simulation past `liveUntilLedgerSeq` to observe an RO `RestoreFootprintOp` failure or measure exact XLM restoration fees; the RW auto-restore vs. RO `RestoreFootprintOp` operational impact is derived from Soroban Protocol 23 (CAP-66) specification and inspection of which contract paths read keys RO vs. RW (plus confirming `app/src/` has no `RestoreFootprintOp` builder).
 
 ```rust
 // offering/src/test.rs
@@ -699,6 +727,7 @@ fn poc_f09_offering_ttl_shorter_than_lockup() {
 ### [F-10] Medium — Permissionless `Vault::start_period()` Lets the First Primary Claimer Capture 100% of Period 1 Dividends
 
 - **Issue:** #54
+- **Required Privilege:** Unprivileged (first primary investor to claim tokens, or any external caller immediately after the first lock)
 - **Location:** `contracts/contracts/vault/src/lib.rs:196-217`, `contracts/contracts/offering/src/lib.rs:540-541`
 - **Focus Area:** Vault accounting
 
@@ -740,6 +769,7 @@ Restrict `start_period(token)` to the authorized token distributor / company own
 ### [F-11] Medium — Zero-Token Rounding Truncation Burns Small Investor USDC and Panics Lock-Up Claims
 
 - **Issue:** #55
+- **Required Privilege:** Unprivileged investor (calling `invest` with dust USDC) / company owner (setting `min_ticket = 0` or extreme `max_raise`)
 - **Location:** `contracts/contracts/offering/src/lib.rs:333-346, 445-485, 533-548`
 - **Focus Area:** `offering` minting
 
@@ -792,6 +822,7 @@ fn poc_f11_zero_token_truncation_loses_usdc() {
 ### [F-12] Medium — Pre-Registration `Gate::revoke()` Is Ineffective, Past-`now` Tolerance Extends Expired Credentials, and `check_vk()` Accepts Degenerate Keys
 
 - **Issue:** #56
+- **Required Privilege:** Unprivileged credential holder (for pre-registration `revoke()` bypass and past-`now` / unclipped `eligible_until`); `gate.admin` hot key (for `set_vk()` accepting a degenerate verifying key)
 - **Location:** `contracts/contracts/gate/src/lib.rs:30-36, 253-259, 327-330, 354, 387-391`, `circuits/residence.circom:97-105`
 - **Focus Area:** `gate` (nullifiers, root history, `eligible_until`, revocation)
 
@@ -855,6 +886,7 @@ fn poc_f12_pre_reg_revoke_ineffective_past_now_and_degenerate_vk() {
 ### [F-13] Low — Cumulative Rounding Dust in `Vault` and Zombie `Position` Persistence
 
 - **Issue:** Report only (Low)
+- **Required Privilege:** Unprivileged (any caller invoking `claim()`)
 - **Location:** `contracts/contracts/vault/src/lib.rs:239, 306, 311, 345-355`
 - **Focus Area:** Vault accounting / storage
 
@@ -904,6 +936,7 @@ Change the cleanup predicate in `save_position()` to `if pos.active == 0 && pos.
 ### [F-14] Low — Compliance Deadlock on Frozen Vault-Locked Holders, Missing State Check in `authorize_holder()`, and Suspended Companies Finalizing Open Raises
 
 - **Issue:** Report only (Low / Design Trade-off)
+- **Required Privilege:** Per-raise `compliance` account (vault-locked deadlock); unprivileged caller (`authorize_holder()` on failed raise); suspended company owner or any finalizer (`finalize()` after suspension)
 - **Location:** `contracts/contracts/offering/src/lib.rs:445-520, 607-626, 670-687`
 - **Focus Area:** Offering / compliance lifecycle
 
@@ -922,6 +955,7 @@ Change the cleanup predicate in `save_position()` to `if pos.active == 0 && pos.
 ### [F-15] Informational — Boundary & Input Hardening
 
 - **Issue:** Report only (Informational)
+- **Required Privilege:** Company owner (`deadline` overflow); `gate.admin` (`add_credential` duplicate leaf); unprivileged caller (`vault::lock` with `token == usdc`)
 - **Location:** `contracts/contracts/offering/src/lib.rs:343`, `contracts/contracts/gate/src/lib.rs:200-250`, `contracts/contracts/vault/src/lib.rs:130`
 
 #### Observations & Fixes
@@ -945,8 +979,8 @@ The following areas were explicitly audited and found **sound** at commit `a519c
 
 ## Prioritized Remediation Roadmap
 
-1. **Blockers before external audit / mainnet:** Fix **F-01** (authorize `vault` distributor), **F-02** (persist `ComplianceFrozen`), **F-03** (verify genuine SAC + lock classic issuer `--set-immutable --master-weight 0`), **F-04** (protect `vault` from `freeze_holder`/`clawback`), **F-05** (validate `unfreeze_holder`), **F-06** (guard `registry::verify` to `Pending`), and **F-07** (wire `Timelock` in `deploy.sh` including `gate`, enforce `MIN_DELAY`/`MAX_DELAY`/`GRACE_PERIOD`).
-2. **Pre-launch compliance & operational resilience:** Fix **F-08** (explicit `MetSelfCertMinimum`), **F-09** (long TTLs + constructor/admin bumps + keeper entrypoints), **F-10** (authorize `start_period`), **F-11** (reject zero-token truncation & check `max_raise` overflow), and **F-12** (credential revocation, `expiry`-clipped `eligible_until`, non-zero VK checks).
+1. **Blockers before external audit / mainnet:** Fix **F-01** (authorize `vault` distributor), **F-02** (persist `ComplianceFrozen`), **F-03** (verify genuine SAC + lock classic issuer `--set-immutable --master-weight 0`), **F-06** (guard `registry::verify` to `Pending`), **F-07** (move `gate` admin behind `Timelock`, enforce `MIN_DELAY`/`MAX_DELAY`/`GRACE_PERIOD`, and update `deploy.sh` to wire `Timelock` on fresh/mainnet deployments), and **F-08** (explicit `MetSelfCertMinimum`).
+2. **Pre-launch compliance & operational resilience:** Fix **F-04** (protect `vault` from `freeze_holder`/`clawback`), **F-05** (validate `unfreeze_holder`), **F-09** (long TTLs + constructor/admin bumps + keeper entrypoints / `RestoreFootprintOp` client handling), **F-10** (authorize `start_period`), **F-11** (reject zero-token truncation & check `max_raise` overflow), and **F-12** (credential revocation, `expiry`-clipped `eligible_until`, non-zero VK checks).
 3. **Cleanup:** Address **F-13**, **F-14**, and **F-15**.
 
 ---
