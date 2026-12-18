@@ -52,7 +52,7 @@ A dvdnd token pays a fixed share of net profit (`app/src/lib/agreement.ts`). Eve
 6. **Stop-transfer:** the issuer must be required, by contract or its charter, to refuse to register non-compliant transfers. Where that isn't possible, "other reasonable procedures" such as the legend are acceptable (Rule 903(b)(3)(iii)(B)(*4*)).
 7. **Restricted status:** under Rule 905, a domestic issuer's equity sold under Reg S is a "restricted security" under Rule 144. It stays restricted even after an offshore resale under Rule 904 ([17 CFR 230.905](https://www.law.cornell.edu/cfr/text/17/230.905)).
 
-The SEC added items 2-7 for domestic equity in 1998. The reason was abusive "Reg S" placements in which US-company shares sold offshore flowed straight back into the US market after the old 40-day period ([Release 33-7505, "Offshore Offers and Sales"](https://www.sec.gov/rules/final/33-7505.htm)).
+For non-reporting domestic issuers, purchaser certification and legending already applied under the original 1990 rules. The 1998 amendments extended them to the equity of *reporting* domestic issuers, which until then could rely on Category 2 and its 40-day period, and added Rule 905's restricted status (item 7). The reason was abusive "Reg S" placements in which US-company shares sold offshore flowed straight back into the US market after that 40-day period ([Release 33-7505, "Offshore Offers and Sales", 63 FR 9632](https://www.sec.gov/rules/final/33-7505.htm)).
 
 ### 1.4 How dvdnd's contract maps to this
 
@@ -63,7 +63,7 @@ The SEC added items 2-7 for domestic equity in 1998. The reason was abusive "Reg
   - No buyer certification or resale agreement is signed in `invest` (`offering/src/lib.rs:445-485`).
   - The SEP-1 `conditions` text (`app/src/app/.well-known/stellar.toml/route.ts:31-40`) is the natural place for the legend, but it doesn't contain the Rule 903(b)(3)(iii)(B)(*3*) language.
   - `AUTH_REQUIRED` combined with the offering contract as SAC admin can serve as the "refuse to register transfers" mechanism, but nothing binds the *issuer* to it by contract. Today the contract does it, not the issuer.
-  - Authorization is checked **once**, at `claim_tokens` or `authorize_holder` (`offering/src/lib.rs:537`, `:619`). A holder who later moves to the US keeps an authorized trustline until the compliance account calls `freeze_holder` (`offering/src/lib.rs:630`). Gate eligibility lapses after `ELIGIBILITY_PERIOD` (one year, `contracts/contracts/gate/src/lib.rs:36`), but the SAC authorization doesn't. During a Category 3 compliance period, a secondary sale to that holder would be a sale to a US person.
+  - Eligibility is checked only at `invest`, `release` and `authorize_holder` (`offering/src/lib.rs:464`, `:571`, `:614`). `claim_tokens` checks none and authorizes the trustline on the strength of the earlier `invest` check (`:536-537`). Once a trustline is authorized nothing re-checks it, so a holder who later moves to the US keeps it authorized until the compliance account calls `freeze_holder` (`offering/src/lib.rs:630`). Gate eligibility lapses after `ELIGIBILITY_PERIOD` (one year, `contracts/contracts/gate/src/lib.rs:36`), but the SAC authorization doesn't. During a Category 3 compliance period, a secondary sale to that holder would be a sale to a US person.
 - **Start date:** Rule 902(f) starts the compliance period at the *closing*, but dvdnd measures from `deadline`. `finalize` can run before the deadline when the raise is full, which is conservative. It can also run **any time after** it, because anyone may call it and nobody has to (`offering/src/lib.rs:495-497`). In that case the closing is later than `deadline`, and a lock-up measured from `deadline` ends early.
 
 ### 1.5 Flowback once secondary trading opens
@@ -100,7 +100,7 @@ Entities have no enumerated method. They fall under the **principles-based** tes
 
 ### 2.2 The March 2025 high-minimum route
 
-On 12 March 2025 the Division of Corporation Finance issued a no-action letter to Latham & Watkins LLP ([staff letter](https://www.sec.gov/rules-regulations/no-action-interpretation-exemptive-letters/division-corporation-finance-no-action/latham-watkins-llp-031225-506c)). The same day it updated the Securities Act Rules C&DIs, Questions 256.35 and 256.36 ([C&DIs](https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules)). The staff accepted that an issuer may treat as reasonable steps a combination of:
+On 12 March 2025 the Division of Corporation Finance issued a no-action letter to Latham & Watkins LLP ([staff letter](https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/latham-watkins-503c-031225)). The same day it updated the Securities Act Rules C&DIs, Questions 256.35 and 256.36 ([C&DIs](https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules)). The staff accepted that an issuer may treat as reasonable steps a combination of:
 
 1. a minimum investment of **$200,000** for a natural person or **$1,000,000** for a legal entity (the letter treats entities that qualify only through their equity owners under Rule 501(a)(8) separately);
 2. **written representations** from the investor that it is accredited **and** that the minimum isn't financed in whole or in part by a third party for the specific purpose of making the investment; and
@@ -109,7 +109,7 @@ On 12 March 2025 the Division of Corporation Finance issued a no-action letter t
 dvdnd's version:
 
 - Minimums: `SELF_CERTIFIED_MINIMUM` = 200,000 USDC and `ENTITY_SELF_CERTIFIED_MINIMUM` = 1,000,000 USDC (`offering/src/lib.rs:44-46`). They're applied to the investor's cumulative contribution to that raise (`accredited`, `:794-801`, called with `total` from `invest`, `:460-464`). **This matches the letter's amounts.**
-- Representations: both are in the statement (`app/src/components/accreditation.tsx:26-41`), and its sha256 goes on-chain through `self_certify` (`offering/src/lib.rs:405-423`). **This matches the letter's content.**
+- Representations: both are in the statement (`app/src/components/accreditation.tsx:26-41`), and its sha256 goes on-chain through `self_certify` (`offering/src/lib.rs:405-423`). **This matches the letter's content for natural persons and for entities accredited in their own right.** It doesn't for an entity accredited only because all its equity owners are (Rule 501(a)(8)). The entity statement lists that case (`accreditation.tsx:39`), but for it the letter also sets minimums at the level of the owners and asks for representations about how they financed their investment. dvdnd applies only the $1,000,000 entity-level minimum and the entity's own financing representation.
 - **Gaps:**
   - The statement is signed **once per wallet, for every issuer, forever**. `DataKey::SelfCertified(investor)` has no raise or issuer in its key, and the event records `until: u64::MAX` (`offering/src/lib.rs:410`, `:420`). The letter's premise is a representation *to the issuer* about *this* investment. A statement signed in 2026 and reused for a different company's raise in 2028 is weak evidence of either.
   - "Investing as an entity" is self-declared (`accreditation.tsx:110-115`). A natural person can sign the individual statement for money that actually belongs to a company, and the contract can't tell.
@@ -274,7 +274,7 @@ A concrete recommendation, in priority order. Contract changes are in `contracts
    - Make `release`, `authorize_holder` and `unfreeze_holder` require `now >= max(lockup_until, closed_at + 366 days)` for any raise that admits accredited buyers, and for Category 3 Reg S raises.
    - Use 366 days, or calendar-year arithmetic, so a 29 February can't shorten the period.
 3. **Add a per-order Reg S attestation** (§4.4): a signed hash in `invest` and `authorize_holder` covering location at the order, non-US-person status, not acting for a US person, and the resale agreement. Back it with an app-side US geofence. Fix `docs/investing/page.tsx:35` so the docs describe what the code actually does.
-4. **Add a permissionless re-check.** A `deauthorize_if_ineligible(raise_id, holder)` call, callable by anyone, sets the trustline unauthorized once the holder fails `eligible` (for example, gate eligibility has lapsed). This stops expired or relocated holders from receiving tokens during a compliance period. A holder clears it by proving again.
+4. **Add a permissionless re-check.** A `deauthorize_if_ineligible(raise_id, holder)` call, callable by anyone, sets the trustline unauthorized once the holder fails the same test as `check_eligible` (`:804-819`), for example because gate eligibility has lapsed. It must keep `check_eligible`'s `met_minimum` exception: called with an amount of 0, `eligible` fails every self-certified 506(c) holder, because the high-minimum check compares that amount with the minimum (`:794-801`). This stops expired or relocated holders from receiving tokens during a compliance period. A holder clears it by proving again.
 5. **Rework 506(c) accreditation:**
    - Key `SelfCertified` by `(raise_id, investor)`, or at least `(company_id, investor)`, and record it at the moment of `invest`, so the representation is made to this issuer for this sale.
    - Require verifier attestations to be no older than **90 days** at `invest`, which matches the "prior three months" in (C). Store `attested_at`, and check it as well as `until`.
@@ -320,7 +320,7 @@ A concrete recommendation, in priority order. Contract changes are in `contracts
 
 This note was written in an environment without outbound web access. Rule text was taken from the codified regulations and statutes listed below. Links use the stable URL patterns of the Cornell LII CFR and US Code mirrors and of sec.gov. Before a reviewer relies on the following items, they should re-open the live source and check the exact wording and pinpoint:
 
-- the URL of the Latham & Watkins staff letter of 12 March 2025, the numbers of the C&DIs issued with it (256.35 and 256.36), and the letter's precise treatment of Rule 501(a)(8) entities;
+- the numbers of the C&DIs issued with the Latham & Watkins staff letter of 12 March 2025 (256.35 and 256.36), and the exact owner-level minimums and representations the letter sets for Rule 501(a)(8) entities;
 - the exact sentence in Release 33-9415 saying that Rule 506(c) general solicitation isn't directed selling efforts for a concurrent Reg S offering;
 - Release 33-9414's statement that foreign convictions and orders aren't disqualifying events;
 - the paragraph numbers of Rule 144(a)(3) for Reg S domestic equity, and the wording of Rule 12g-1 on when accredited status is determined;
@@ -353,13 +353,13 @@ This note was written in an environment without outbound web access. Rule text w
 **SEC releases and staff guidance**
 
 - Release 33-6863 (1990, adopting Regulation S), 55 Fed. Reg. 18306 (2 May 1990): https://www.govinfo.gov/content/pkg/FR-1990-05-02/pdf/FR-1990-05-02.pdf
-- Release 33-7505 (1998, Offshore Offers and Sales: Category 3 for domestic equity, Rule 905): https://www.sec.gov/rules/final/33-7505.htm
+- Release 33-7505 (1998, Offshore Offers and Sales: Category 3 extended to reporting domestic issuers' equity, Rule 905), 63 FR 9632: https://www.sec.gov/rules/final/33-7505.htm
 - Release 33-7516 (1998, Internet offers offshore): https://www.sec.gov/rules/interp/33-7516.htm
 - Release 33-8869 (2007, Rule 144 amendments; six-month Category 3 period for reporting issuers): https://www.sec.gov/files/rules/final/2007/33-8869.pdf
 - Release 33-9414 (2013, bad-actor disqualification): https://www.sec.gov/files/rules/final/2013/33-9414.pdf
 - Release 33-9415 (2013, Rule 506(c) and verification): https://www.sec.gov/files/rules/final/2013/33-9415.pdf
 - Release 33-10884 (2020, Rule 152 integration framework; Rule 506(c)(2)(ii)(E)): https://www.sec.gov/files/rules/final/2020/33-10884.pdf
-- Latham & Watkins LLP, no-action letter (12 March 2025): https://www.sec.gov/rules-regulations/no-action-interpretation-exemptive-letters/division-corporation-finance-no-action/latham-watkins-llp-031225-506c
+- Latham & Watkins LLP, no-action letter (12 March 2025): https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/latham-watkins-503c-031225
 - Securities Act Rules C&DIs (Questions 256.35-256.36): https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules
 
 **Case law**
