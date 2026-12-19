@@ -7,6 +7,7 @@
     "build": "bash scripts/build.sh",
     "setup": "bash scripts/setup.sh",
     "fixture": "node scripts/make-fixture.mjs",
+    "test": "pnpm fixture && node --test scripts/residence-negative.test.mjs",
     "prove": "node scripts/prove.mjs",
     "copy-to-app": "bash scripts/copy-to-app.sh",
     "all": "bash scripts/build.sh && bash scripts/setup.sh && node scripts/make-fixture.mjs"

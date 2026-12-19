@@ -4,10 +4,10 @@
 //   - a Groth16 proof for an investor with a deterministic Stellar address,
 //   - writes build/fixture.json and contracts/contracts/gate/src/fixtures/residence.rs
 //     (hex consts consumed by the Rust tests).
-// Also checks off-chain that the proof verifies and that a US credential
-// cannot produce a witness.
+// Also checks off-chain that the proof verifies.
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import * as snarkjs from "snarkjs";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
@@ -19,7 +19,7 @@ import {
 } from "./lib.mjs";
 import { proveResidence } from "./prove.mjs";
 
-const here = (p) => new URL(p, import.meta.url).pathname;
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const RUST_OUT = here("../../contracts/contracts/gate/src/fixtures/residence.rs");
 
 const NOW = 1761400000n; // 2025-10-25T13:46:40Z, the ledger timestamp used in tests
@@ -63,32 +63,6 @@ if (!(await snarkjs.groth16.verify(vkJson, out.publicSignals, out.proof))) {
   throw new Error("snarkjs failed to verify its own proof");
 }
 console.log("off-chain verification: OK");
-
-// A US resident must not be able to build a witness.
-try {
-  const usLeaf = await credentialLeaf(840n, cred.expiry, 999n);
-  const t2 = await IncrementalTree.create();
-  t2.insert(usLeaf);
-  await proveResidence({ country: 840n, expiry: cred.expiry, secret: 999n, ...t2.path(0),
-    root: t2.root(), now: NOW, scope, address: investor });
-  throw new Error("US credential produced a proof!");
-} catch (e) {
-  if (String(e.message).includes("US credential produced")) throw e;
-  console.log("US credential rejected by circuit: OK");
-}
-
-// Expired credential must fail too.
-try {
-  const l = await credentialLeaf(276n, NOW - 1n, 5n);
-  const t3 = await IncrementalTree.create();
-  t3.insert(l);
-  await proveResidence({ country: 276n, expiry: NOW - 1n, secret: 5n, ...t3.path(0),
-    root: t3.root(), now: NOW, scope, address: investor });
-  throw new Error("expired credential produced a proof!");
-} catch (e) {
-  if (String(e.message).includes("produced a proof")) throw e;
-  console.log("expired credential rejected by circuit: OK");
-}
 
 const H = await getPoseidon();
 const vk = vkToSoroban(vkJson);

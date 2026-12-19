@@ -19,6 +19,7 @@
 //     hex: { root, nullifier, scope, address_hash } }          // 32-byte BE hex
 
 import * as snarkjs from "snarkjs";
+import { fileURLToPath } from "node:url";
 import {
   IncrementalTree,
   addressHash,
@@ -29,8 +30,8 @@ import {
   PUBLIC_SIGNALS,
 } from "./lib.mjs";
 
-const DEFAULT_WASM = new URL("../build/residence.wasm", import.meta.url).pathname;
-const DEFAULT_ZKEY = new URL("../build/residence_final.zkey", import.meta.url).pathname;
+const DEFAULT_WASM = fileURLToPath(new URL("../build/residence.wasm", import.meta.url));
+const DEFAULT_ZKEY = fileURLToPath(new URL("../build/residence_final.zkey", import.meta.url));
 
 export async function proveResidence(args) {
   const { country, expiry, secret, now, scope, address } = args;

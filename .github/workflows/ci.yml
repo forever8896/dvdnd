@@ -96,8 +96,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify sample proof off-chain
-        run: pnpm fixture
+      - name: Test circuit negative cases and generate proof fixture
+        run: pnpm test
 
   app:
     name: App
