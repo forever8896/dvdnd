@@ -60,7 +60,151 @@ export type DomainCheck = {
   foundAt?: string;
   /** dvdnd-verify records seen, to help debug a typo. */
   seen: string[];
+  /** All observed TXT values grouped by queried hostname, to surface typos/propagation state. */
+  observedByName?: Record<string, string[]>;
 };
+
+export type DnsProviderId = "cloudflare" | "ovh" | "namecheap" | "route53" | "generic";
+
+export type DnsProviderTemplate = {
+  id: DnsProviderId;
+  label: string;
+  hostFieldLabel: string;
+  hostValue: string;
+  apexHostValue: string;
+  type: "TXT";
+  value: string;
+  note: string;
+};
+
+/** Copy-paste DNS TXT templates tailored to common European and global DNS providers. */
+export function dnsProviderTemplates(domain: string, value: string): DnsProviderTemplate[] {
+  return [
+    {
+      id: "cloudflare",
+      label: "Cloudflare",
+      hostFieldLabel: "Name",
+      hostValue: "_dvdnd",
+      apexHostValue: "@",
+      type: "TXT",
+      value,
+      note: `Cloudflare appends .${domain} automatically. Paste the value without surrounding quotes.`,
+    },
+    {
+      id: "ovh",
+      label: "OVH",
+      hostFieldLabel: "Sub-domain",
+      hostValue: "_dvdnd",
+      apexHostValue: "(leave blank)",
+      type: "TXT",
+      value,
+      note: `In OVHcloud DNS Zone, set Sub-domain to _dvdnd (or leave blank for ${domain}) and paste the value unquoted.`,
+    },
+    {
+      id: "namecheap",
+      label: "Namecheap",
+      hostFieldLabel: "Host",
+      hostValue: "_dvdnd",
+      apexHostValue: "@",
+      type: "TXT",
+      value,
+      note: "In Advanced DNS, add a TXT Record with Host _dvdnd (or @ for the root domain) and TTL Automatic.",
+    },
+    {
+      id: "route53",
+      label: "Route53",
+      hostFieldLabel: "Record name",
+      hostValue: `_dvdnd.${domain}`,
+      apexHostValue: domain,
+      type: "TXT",
+      value: `"${value}"`,
+      note: "Amazon Route53 requires double quotes around TXT record values (included above).",
+    },
+    {
+      id: "generic",
+      label: "Generic",
+      hostFieldLabel: "Host / Name",
+      hostValue: "_dvdnd",
+      apexHostValue: `@ (${domain})`,
+      type: "TXT",
+      value,
+      note: `If your provider expects a fully qualified name, use _dvdnd.${domain} (or ${domain} at the apex).`,
+    },
+  ];
+}
+
+export type DnsDiagnosticSummary = {
+  status: "verified" | "mismatch" | "missing";
+  headline: string;
+  observed: string[];
+  hint: string | null;
+};
+
+/** Formats live observed-vs-expected TXT diagnostics so typos and propagation delays are obvious. */
+export function formatDnsDiagnostics(
+  check: Pick<DomainCheck, "domain" | "expected" | "verified" | "foundAt" | "seen" | "observedByName">,
+): DnsDiagnosticSummary {
+  const observedEntries: string[] = [];
+  if (check.observedByName) {
+    for (const [name, records] of Object.entries(check.observedByName)) {
+      for (const rec of records) {
+        observedEntries.push(`${name}: ${rec}`);
+      }
+    }
+  }
+  const observed = observedEntries.length > 0 ? observedEntries : [...check.seen];
+
+  if (check.verified) {
+    return {
+      status: "verified",
+      headline: `Verified on ${check.foundAt ?? `_dvdnd.${check.domain}`}`,
+      observed,
+      hint: null,
+    };
+  }
+
+  const normalizedExpected = check.expected.trim();
+  const hasQuotedMatch = observed.some((entry) => {
+    const idx = entry.indexOf(": ");
+    const val = (idx >= 0 ? entry.slice(idx + 2) : entry).trim();
+    return val.replace(/^["']+|["']+$/g, "") === normalizedExpected && val !== normalizedExpected;
+  });
+
+  if (hasQuotedMatch) {
+    return {
+      status: "mismatch",
+      headline: "Record found with extra quotes",
+      observed,
+      hint: "Remove literal quotation marks from the TXT value in your DNS provider.",
+    };
+  }
+
+  const dvdndEntries = observed.filter((entry) => /dvdnd-verify=/i.test(entry));
+  if (dvdndEntries.length > 0) {
+    return {
+      status: "mismatch",
+      headline: "Found a different dvdnd-verify TXT record",
+      observed: dvdndEntries,
+      hint: "Update or replace the stale TXT record so it matches the exact expected value below.",
+    };
+  }
+
+  if (observed.length > 0) {
+    return {
+      status: "missing",
+      headline: `No dvdnd-verify record found yet (${observed.length} other TXT record${observed.length === 1 ? "" : "s"} observed)`,
+      observed,
+      hint: `Confirm the record is published on _dvdnd.${check.domain} (or ${check.domain}) and wait a few minutes for DNS propagation.`,
+    };
+  }
+
+  return {
+    status: "missing",
+    headline: `No TXT records observed yet on _dvdnd.${check.domain} or ${check.domain}`,
+    observed: [],
+    hint: "New DNS records typically propagate within 1–5 minutes (occasionally longer depending on TTL).",
+  };
+}
 
 export async function checkDomain(
   domain: string,
@@ -70,10 +214,14 @@ export async function checkDomain(
 ): Promise<DomainCheck> {
   const expected = expectedRecord(companyId, owner);
   const seen: string[] = [];
+  const observedByName: Record<string, string[]> = {};
   for (const name of recordNames(domain)) {
     const records = await lookupTxt(name, fetchFn);
-    if (records.some((r) => r.trim() === expected)) return { domain, expected, verified: true, foundAt: name, seen };
+    observedByName[name] = records;
+    if (records.some((r) => r.trim() === expected)) {
+      return { domain, expected, verified: true, foundAt: name, seen, observedByName };
+    }
     seen.push(...records.filter((r) => r.startsWith("dvdnd-verify=")).map((r) => `${name}: ${r}`));
   }
-  return { domain, expected, verified: false, seen };
+  return { domain, expected, verified: false, seen, observedByName };
 }

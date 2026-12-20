@@ -4,7 +4,7 @@
 // prefilled details, register on Stellar, prove ownership, sign the agreement.
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ShieldCheck } from "@/components/icons";
 import { ease, Heading, Rail, Stage } from "@/components/onboard";
 import { Toast } from "@/components/ui";
@@ -12,6 +12,12 @@ import { CompanyStatus, COUNTRY_OPTIONS, countryName, errorText, parseProfile, t
 import { PERIODS } from "@/lib/agreement";
 import { agreementText, register, sha256, signAgreement } from "@/lib/company";
 import { IS_TESTNET } from "@/lib/config";
+import {
+  dnsProviderTemplates,
+  formatDnsDiagnostics,
+  type DnsProviderId,
+  type DomainCheck,
+} from "@/lib/dns";
 import { useAsync } from "@/lib/hooks";
 import type { RegistryRecord } from "@/lib/registries";
 import { useWallet } from "@/lib/wallet";
@@ -370,9 +376,11 @@ type DnsStatus = {
   domain: string;
   names: string[];
   value: string;
-  check?: { verified: boolean; foundAt?: string; seen: string[] };
+  check?: DomainCheck;
   error?: string;
 };
+
+const DNS_POLL_MS = 15_000;
 
 function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promise<void> }) {
   const known = parseProfile(company).registry;
@@ -381,38 +389,67 @@ function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promi
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [dns, setDns] = useState<DnsStatus | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [provider, setProvider] = useState<DnsProviderId>("cloudflare");
+  const [copiedField, setCopiedField] = useState<"host" | "value" | null>(null);
+  const [autoCheck, setAutoCheck] = useState(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data: initial } = useAsync(() => fetchDns(company.id), [company.id]);
+  const checkingRef = useRef(false);
+
+  const fetchDns = useCallback(async (id: number): Promise<DnsStatus> => {
+    const res = await fetch(`/api/kyb/dns?companyId=${id}`, { cache: "no-store" });
+    return res.json();
+  }, []);
+
+  const { data: initial } = useAsync(() => fetchDns(company.id), [company.id, fetchDns]);
   const status = dns ?? initial;
   const verified = status?.check?.verified === true;
   const { data: leiStatus } = useAsync(async () => (await fetch(`/api/kyb/lei?companyId=${company.id}`, { cache: "no-store" })).json() as Promise<LeiStatus>, [company.id]);
   const hasLei = !!leiStatus?.lei;
   const leiOk = leiStatus?.ok === true;
 
-  async function fetchDns(id: number): Promise<DnsStatus> {
-    const res = await fetch(`/api/kyb/dns?companyId=${id}`, { cache: "no-store" });
-    return res.json();
-  }
-
-  async function check() {
+  const check = useCallback(async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
     setChecking(true);
     try {
       setDns(await fetchDns(company.id));
+      setLastCheckedAt(
+        new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      );
     } finally {
+      checkingRef.current = false;
       setChecking(false);
     }
-  }
+  }, [company.id, fetchDns]);
 
-  async function copy(text: string) {
+  useEffect(() => {
+    if (!autoCheck || verified) return;
+    const id = setInterval(() => {
+      void check();
+    }, DNS_POLL_MS);
+    return () => clearInterval(id);
+  }, [autoCheck, verified, check]);
+
+  async function copy(text: string, field: "host" | "value") {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1500);
     } catch {
       /* the value stays selectable */
     }
   }
+
+  const templates = useMemo(
+    () => (status?.domain && status?.value ? dnsProviderTemplates(status.domain, status.value) : []),
+    [status?.domain, status?.value],
+  );
+  const activeTemplate = templates.find((t) => t.id === provider) ?? templates[0] ?? null;
+  const diagnostics = useMemo(
+    () => (status?.check ? formatDnsDiagnostics(status.check) : null),
+    [status?.check],
+  );
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -453,36 +490,95 @@ function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promi
               Add this TXT record in your DNS provider for <b style={{ color: "var(--text)" }}>{status.domain}</b>. It ties
               the domain to this registration and your wallet.
             </p>
-            <div style={{ background: "var(--surface)", padding: 14, display: "grid", gridTemplateColumns: "70px 1fr", rowGap: 8, columnGap: 12, fontSize: 13 }}>
-              <span className="label" style={{ paddingTop: 2 }}>Type</span>
-              <span className="mono">TXT</span>
-              <span className="label" style={{ paddingTop: 2 }}>Name</span>
-              <span className="mono" style={{ overflowWrap: "anywhere" }}>
-                _dvdnd <span className="muted">(or @ for {status.domain} itself)</span>
-              </span>
-              <span className="label" style={{ paddingTop: 2 }}>Value</span>
-              <span className="mono" style={{ overflowWrap: "anywhere", userSelect: "all" }}>{status.value}</span>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(status.value)}>
-                {copied ? "Copied" : "Copy value"}
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={check} disabled={checking}>
+            {templates.length > 0 && activeTemplate && (
+              <>
+                <div className="seg" role="group" aria-label="DNS provider" style={{ flexWrap: "wrap", alignSelf: "flex-start" }}>
+                  {templates.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={t.id === activeTemplate.id}
+                      onClick={() => setProvider(t.id)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ background: "var(--surface)", padding: 14, display: "grid", gridTemplateColumns: "92px 1fr auto", rowGap: 10, columnGap: 12, alignItems: "center", fontSize: 13 }}>
+                  <span className="label">Type</span>
+                  <span className="mono">{activeTemplate.type}</span>
+                  <span />
+
+                  <span className="label">{activeTemplate.hostFieldLabel}</span>
+                  <span className="mono" style={{ overflowWrap: "anywhere", userSelect: "all" }}>
+                    {activeTemplate.hostValue}{" "}
+                    <span className="muted">(or {activeTemplate.apexHostValue})</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    aria-label={`Copy ${activeTemplate.label} host name`}
+                    onClick={() => copy(activeTemplate.hostValue, "host")}
+                  >
+                    {copiedField === "host" ? "Copied" : "Copy"}
+                  </button>
+
+                  <span className="label">Value</span>
+                  <span className="mono" style={{ overflowWrap: "anywhere", userSelect: "all" }}>{activeTemplate.value}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    aria-label={`Copy ${activeTemplate.label} TXT value`}
+                    onClick={() => copy(activeTemplate.value, "value")}
+                  >
+                    {copiedField === "value" ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <p className="small" style={{ margin: 0 }}>{activeTemplate.note}</p>
+              </>
+            )}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void check()} disabled={checking}>
                 {checking ? "Checking DNS…" : "Check DNS"}
               </button>
+              {!verified && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  aria-pressed={autoCheck}
+                  onClick={() => setAutoCheck((v) => !v)}
+                >
+                  {autoCheck ? "Auto-check every 15s: On" : "Auto-check every 15s"}
+                </button>
+              )}
+              {lastCheckedAt && <span className="small">Last checked {lastCheckedAt}</span>}
             </div>
-            {verified ? (
-              <Toast kind="ok" title={`Record found on ${status.check!.foundAt}`}>
-                {status.domain} is under your control.
-              </Toast>
-            ) : status.error ? (
-              <Toast kind="error" title="DNS lookup failed">{status.error}</Toast>
-            ) : (
-              <Toast kind="pending" title="Waiting for the record">
-                New records usually appear within a few minutes, sometimes up to an hour.
-                {status.check?.seen.length ? ` Found a different dvdnd record: ${status.check.seen.join("; ")}` : ""}
-              </Toast>
-            )}
+            <div aria-live="polite" aria-atomic="true" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {verified ? (
+                <Toast kind="ok" title={`Record found on ${status.check!.foundAt}`}>
+                  {status.domain} is under your control.
+                </Toast>
+              ) : status.error ? (
+                <Toast kind="error" title="DNS lookup failed">{status.error}</Toast>
+              ) : (
+                <Toast kind="pending" title={diagnostics?.headline ?? "Waiting for the record"}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <span>{diagnostics?.hint ?? "New records usually appear within a few minutes, sometimes up to an hour."}</span>
+                    <div className="small">
+                      <b>Expected:</b> <span className="mono" style={{ overflowWrap: "anywhere" }}>{status.value}</span>
+                    </div>
+                    <div className="small">
+                      <b>Observed:</b>{" "}
+                      {diagnostics && diagnostics.observed.length > 0 ? (
+                        <span className="mono" style={{ overflowWrap: "anywhere" }}>{diagnostics.observed.join(" ; ")}</span>
+                      ) : (
+                        <span>None yet</span>
+                      )}
+                    </div>
+                  </div>
+                </Toast>
+              )}
+            </div>
           </>
         )}
       </section>

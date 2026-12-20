@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkDomain, expectedRecord, lookupTxt, normalizeDomain } from "./dns";
+import {
+  checkDomain,
+  dnsProviderTemplates,
+  expectedRecord,
+  formatDnsDiagnostics,
+  lookupTxt,
+  normalizeDomain,
+} from "./dns";
 
 const OWNER = "GBZ2SBY44CCZKPZDCJELPZL7ED44RDPVARMJ7PQT33TRF5KFFVZ7V5HO";
 
@@ -69,5 +76,57 @@ describe("checkDomain", () => {
 
   it("rejects when there is no record", async () => {
     expect((await checkDomain("northline.ee", 3, OWNER, fakeDns({}))).verified).toBe(false);
+  });
+});
+
+describe("DNS provider templates and diagnostics (#73)", () => {
+  const expected = expectedRecord(3, OWNER);
+
+  it("generates templates for Cloudflare, OVH, Namecheap, Route53, and Generic", () => {
+    const templates = dnsProviderTemplates("northline.ee", expected);
+    expect(templates.map((t) => t.id)).toEqual(["cloudflare", "ovh", "namecheap", "route53", "generic"]);
+
+    const cloudflare = templates.find((t) => t.id === "cloudflare")!;
+    expect(cloudflare.hostValue).toBe("_dvdnd");
+    expect(cloudflare.value).toBe(expected);
+
+    const route53 = templates.find((t) => t.id === "route53")!;
+    expect(route53.hostValue).toBe("_dvdnd.northline.ee");
+    expect(route53.value).toBe(`"${expected}"`);
+  });
+
+  it("diagnoses verified, quoted-value typo, stale record mismatch, and missing TXT records", async () => {
+    const ok = await checkDomain("northline.ee", 3, OWNER, fakeDns({ "_dvdnd.northline.ee": [`"${expected}"`] }));
+    expect(formatDnsDiagnostics(ok)).toMatchObject({
+      status: "verified",
+      headline: "Verified on _dvdnd.northline.ee",
+      hint: null,
+    });
+
+    const quotedDiag = formatDnsDiagnostics({
+      domain: "northline.ee",
+      expected,
+      verified: false,
+      seen: [],
+      observedByName: { "_dvdnd.northline.ee": [`"${expected}"`] },
+    });
+    expect(quotedDiag.status).toBe("mismatch");
+    expect(quotedDiag.hint).toMatch(/quotation marks/i);
+
+    const stale = await checkDomain(
+      "northline.ee",
+      3,
+      OWNER,
+      fakeDns({ "_dvdnd.northline.ee": [`"${expectedRecord(99, OWNER)}"`] }),
+    );
+    const staleDiag = formatDnsDiagnostics(stale);
+    expect(staleDiag.status).toBe("mismatch");
+    expect(staleDiag.observed[0]).toContain("dvdnd-verify=99:");
+
+    const missing = await checkDomain("northline.ee", 3, OWNER, fakeDns({}));
+    const missingDiag = formatDnsDiagnostics(missing);
+    expect(missingDiag.status).toBe("missing");
+    expect(missingDiag.observed).toEqual([]);
+    expect(missingDiag.headline).toContain("_dvdnd.northline.ee");
   });
 });
