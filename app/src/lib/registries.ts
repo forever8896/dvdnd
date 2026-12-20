@@ -6,7 +6,8 @@ import "server-only";
 //   GLEIF (worldwide, companies with an LEI), France (Recherche d'entreprises,
 //   including filed revenue and profit), Norway (Brønnøysund), Finland (PRH),
 //   Czechia (ARES), Denmark (cvrapi.dk, one best match per query), Estonia
-//   (e-Business Register) and Poland (KRS open API, lookup by KRS number).
+//   (e-Business Register), Poland (KRS open API, lookup by KRS number) and
+//   Switzerland (ZEFIX open REST API).
 // The UK's Companies House is used when COMPANIES_HOUSE_API_KEY is set.
 
 import { isoNumeric } from "./iso3166";
@@ -15,7 +16,7 @@ import { sectorFromNace } from "./sectors";
 export type RegistryRecord = {
   /** Stable key: source + registry id. */
   key: string;
-  source: "gleif" | "fr" | "no" | "fi" | "cz" | "dk" | "gb" | "ee" | "pl";
+  source: "gleif" | "fr" | "no" | "fi" | "cz" | "dk" | "gb" | "ee" | "pl" | "ch";
   /** The registry's name, as shown to the user. */
   registry: string;
   /** The company's number in that registry (SIREN, org.nr, Y-tunnus, IČO, CVR, LEI…). */
@@ -483,6 +484,66 @@ async function poland(q: string): Promise<RegistryRecord[]> {
   return rec ? [rec] : [];
 }
 
+// ── Switzerland: ZEFIX (Swiss Federal Commercial Registry Office) ──────
+export type ZefixFirm = {
+  name: string;
+  ehraid?: number;
+  uid?: string | null;
+  uidFormatted?: string | null;
+  chid?: string | null;
+  chidFormatted?: string | null;
+  legalSeat?: string | null;
+  status?: string | null;
+  deleteDate?: string | null;
+  cantonalExcerptWeb?: string | null;
+};
+
+/** Normalizes Swiss UIDs (`CHE-123.456.789` or `CHE123456789`) to canonical `CHE-123.456.789`. */
+export function normalizeSwissUid(raw: string): string | null {
+  const compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const m = compact.match(/^CHE(\d{3})(\d{3})(\d{3})$/);
+  if (!m) return null;
+  return `CHE-${m[1]}.${m[2]}.${m[3]}`;
+}
+
+export function chRecord(f: ZefixFirm): RegistryRecord {
+  const uid = normalizeSwissUid(f.uidFormatted ?? f.uid ?? "") ?? f.uidFormatted ?? f.uid ?? String(f.ehraid ?? "");
+  const url =
+    f.cantonalExcerptWeb?.trim() ||
+    (f.ehraid ? `https://www.zefix.ch/en/search/entity/list/firm/${f.ehraid}` : "https://www.zefix.ch/en/search/entity/welcome");
+  return {
+    key: `ch:${uid}`,
+    source: "ch",
+    registry: "ZEFIX (Switzerland)",
+    id: uid,
+    idLabel: "UID",
+    name: f.name,
+    country: 756,
+    city: f.legalSeat?.trim() || null,
+    address: null,
+    sector: null,
+    activity: null,
+    founded: null,
+    employees: null,
+    website: null,
+    lei: null,
+    active: f.status === "EXISTIEREND",
+    accounts: null,
+    url,
+  };
+}
+
+async function switzerland(q: string): Promise<RegistryRecord[]> {
+  const term = normalizeSwissUid(q) ?? q.trim();
+  if (!term) return [];
+  const r = await json<{ list?: ZefixFirm[] }>("https://www.zefix.ch/ZefixREST/api/v1/firm/search.json", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ name: term, activeOnly: false }),
+  });
+  return (r.list ?? []).slice(0, 6).map(chRecord);
+}
+
 // ── GLEIF: worldwide, companies with an LEI ────────────────────────────
 type GleifRecord = {
   id: string;
@@ -536,15 +597,15 @@ export async function leiFor(registryId: string, country: number): Promise<strin
   return r.data.map(fromGleif).find((x) => x.country === country && x.active)?.lei ?? null;
 }
 
-const SOURCES = { fr: france, no: norway, fi: finland, cz: czechia, dk: denmark, gb: britain, ee: estonia, pl: poland, gleif } as const;
-export const COUNTRY_SOURCE: Record<number, keyof typeof SOURCES> = { 250: "fr", 578: "no", 246: "fi", 203: "cz", 208: "dk", 826: "gb", 233: "ee", 616: "pl" };
+const SOURCES = { fr: france, no: norway, fi: finland, cz: czechia, dk: denmark, gb: britain, ee: estonia, pl: poland, ch: switzerland, gleif } as const;
+export const COUNTRY_SOURCE: Record<number, keyof typeof SOURCES> = { 250: "fr", 578: "no", 246: "fi", 203: "cz", 208: "dk", 826: "gb", 233: "ee", 616: "pl", 756: "ch" };
 
 /** Which sources a search uses: a country's own registry plus GLEIF, or every keyless one. */
 function sourcesFor(country?: number): (keyof typeof SOURCES)[] {
   const own = country ? COUNTRY_SOURCE[country] : undefined;
   if (own) return [own, "gleif"];
   if (country) return ["gleif"];
-  return ["fr", "no", "fi", "cz", "ee", "pl", "gb", "gleif"];
+  return ["fr", "no", "fi", "cz", "ee", "pl", "ch", "gb", "gleif"];
 }
 
 const norm = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -563,9 +624,13 @@ export async function searchRegistries(q: string, country?: number) {
   }
   const nq = norm(q);
   const krsQ = normalizeKrs(q);
+  const chUidQ = normalizeSwissUid(q);
   const score = (r: RegistryRecord) => {
     const n = norm(r.name);
-    const idHit = norm(r.id) === nq || (r.source === "pl" && krsQ !== null && r.id === krsQ);
+    const idHit =
+      norm(r.id) === nq ||
+      (r.source === "pl" && krsQ !== null && r.id === krsQ) ||
+      (r.source === "ch" && chUidQ !== null && r.id === chUidQ);
     return (n === nq || idHit ? 0 : n.startsWith(nq) ? 1 : n.includes(nq) ? 2 : 3) + (r.active ? 0 : 4) + (r.source === "gleif" ? 0.5 : 0);
   };
   // Best matches first; within a tier, take turns across registries so one country doesn't crowd out the rest.
@@ -602,6 +667,11 @@ export async function lookupById(source: string, id: string): Promise<RegistryRe
       return (await estonia(clean)).find((r) => r.id === clean) ?? null;
     case "pl":
       return (await poland(clean))[0] ?? null;
+    case "ch": {
+      const targetUid = normalizeSwissUid(clean) ?? clean;
+      const matches = await switzerland(targetUid);
+      return matches.find((r) => r.id === targetUid) ?? matches[0] ?? null;
+    }
     default:
       return null;
   }

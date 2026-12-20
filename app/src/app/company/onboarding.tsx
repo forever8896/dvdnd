@@ -28,6 +28,7 @@ const REGISTRY_COUNTRIES: { code: number; label: string }[] = [
   { code: 203, label: "Czechia" },
   { code: 208, label: "Denmark" },
   { code: 616, label: "Poland" },
+  { code: 756, label: "Switzerland" },
   { code: 826, label: "United Kingdom" },
 ];
 
@@ -164,7 +165,7 @@ function FindStep({ onPick }: { onPick: (r: RegistryRecord | "manual") => void }
       </button>
       <p className="small onb-sources">
         Searches Estonia&apos;s e-Business Register, France&apos;s Registre national des entreprises, Norway&apos;s Brønnøysund registers, Finland&apos;s PRH, Czechia&apos;s ARES,
-        Denmark&apos;s CVR, Poland&apos;s KRS (by KRS number) and GLEIF&apos;s worldwide LEI index.
+        Denmark&apos;s CVR, Poland&apos;s KRS (by KRS number), Switzerland&apos;s ZEFIX and GLEIF&apos;s worldwide LEI index.
       </p>
     </>
   );
