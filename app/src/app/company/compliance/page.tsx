@@ -101,7 +101,8 @@ function Console({ listing, me }: { listing: Listing; me: Signer }) {
   const isCompliance = r.terms.compliance === me.publicKey;
   const { data: capTable, error: holdersError, reload: reloadHolders } = useAsync(() => holders(r), [r.id]);
   const list = capTable?.holders;
-  const { data: log, error: logError, reload: reloadLog } = useAsync(() => auditLog(r, [r.terms.compliance, r.company]), [r.id]);
+  const { data: logResult, error: logError, reload: reloadLog } = useAsync(() => auditLog(r, [r.terms.compliance, r.company]), [r.id]);
+  const log = logResult?.events;
   const [action, setAction] = useState<{ holder: Holder; kind: "freeze" | "unfreeze" | "clawback" } | null>(null);
   const [agent, setAgent] = useState("");
   const [busy, setBusy] = useState(false);
@@ -226,8 +227,25 @@ function Console({ listing, me }: { listing: Listing; me: Signer }) {
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <h2 className="h2">Audit log</h2>
-          {log && log.length > 0 && !logError && <ExportButton onClick={() => downloadCsv(csvRaise, "audit-log", (now) => auditLogCsv(csvRaise, log, now))} />}
+          {log && log.length > 0 && !logError && (
+            <ExportButton
+              onClick={() =>
+                downloadCsv(csvRaise, "audit-log", (now) =>
+                  auditLogCsv(csvRaise, log, now, { truncated: logResult?.truncated }),
+                )
+              }
+            />
+          )}
         </div>
+        {logResult?.truncated && !logError && (
+          <div className="banner" role="status">
+            Showing the most recent operations for{" "}
+            {logResult.truncatedAccounts.length === 1
+              ? short(logResult.truncatedAccounts[0]!)
+              : `${logResult.truncatedAccounts.length} compliance accounts`}
+            . Older history exceeded the Horizon pagination cap and may be omitted here and in the CSV export.
+          </div>
+        )}
         {logError ? (
           <LoadError what="the audit log" error={logError} retry={reloadLog} />
         ) : !log ? (
