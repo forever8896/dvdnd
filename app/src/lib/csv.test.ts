@@ -127,4 +127,17 @@ describe("auditLogCsv", () => {
       "",
     ]);
   });
+
+  it("includes truncation metadata rows when truncated is true", () => {
+    expect(lines(auditLogCsv(raise, entries, NOW, { truncated: true })).slice(0, 8)).toEqual([
+      "raise,7",
+      'company,"Andes Coffee, Ltd."',
+      "exported_at,2026-11-24T12:00:00.000Z",
+      "truncated,yes",
+      'note,"History exceeded Horizon pagination limit (2,000 operations per account); older actions may be omitted."',
+      "",
+      "action,target,amount,reason,by,tx_hash,timestamp",
+      `clawback,${A},2.5000000,"Court order, ""urgent""",${B},abc,2026-11-20T10:00:00Z`,
+    ]);
+  });
 });

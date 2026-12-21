@@ -101,7 +101,7 @@ function Console({ listing, me }: { listing: Listing; me: Signer }) {
   const isCompliance = r.terms.compliance === me.publicKey;
   const { data: capTable, error: holdersError, reload: reloadHolders } = useAsync(() => holders(r), [r.id]);
   const list = capTable?.holders;
-  const { data: log, error: logError, reload: reloadLog } = useAsync(() => auditLog(r, [r.terms.compliance, r.company]), [r.id]);
+  const { data: log, error: logError, reload: reloadLog } = useAsync(() => auditLog(r, [r.terms.compliance, r.company]), [r.id, r.terms.compliance]);
   const [action, setAction] = useState<{ holder: Holder; kind: "freeze" | "unfreeze" | "clawback" } | null>(null);
   const [agent, setAgent] = useState("");
   const [busy, setBusy] = useState(false);
@@ -226,42 +226,55 @@ function Console({ listing, me }: { listing: Listing; me: Signer }) {
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <h2 className="h2">Audit log</h2>
-          {log && log.length > 0 && !logError && <ExportButton onClick={() => downloadCsv(csvRaise, "audit-log", (now) => auditLogCsv(csvRaise, log, now))} />}
+          {log && log.events.length > 0 && !logError && (
+            <ExportButton
+              onClick={() => downloadCsv(csvRaise, "audit-log", (now) => auditLogCsv(csvRaise, log.events, now, { truncated: log.truncated }))}
+            />
+          )}
         </div>
         {logError ? (
           <LoadError what="the audit log" error={logError} retry={reloadLog} />
         ) : !log ? (
           <div className="skeleton" style={{ height: 80 }} />
-        ) : !log.length ? (
-          <div className="empty">No compliance actions on this raise.</div>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Action</th>
-                  <th>Reason</th>
-                  <th>By</th>
-                  <th>Transaction</th>
-                </tr>
-              </thead>
-              <tbody>
-                {log.map((e) => (
-                  <tr key={e.hash}>
-                    <td className="num">{when(e.at)}</td>
-                    <td>
-                      {ACTION_LABEL[e.action]} {e.holder && <span className="mono">{short(e.holder)}</span>}
-                      {e.amount !== undefined && <> · {fmt(fromUnits(e.amount), 2)} tokens</>}
-                    </td>
-                    <td>{e.reason ?? "—"}</td>
-                    <td className="mono">{short(e.by)}</td>
-                    <td><TxLink hash={e.hash} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {log.truncated && (
+              <div className="banner banner-amber" role="status">
+                Showing the most recent 2,000 Horizon operations per compliance account. Older actions may not appear here or in the CSV export.
+              </div>
+            )}
+            {!log.events.length ? (
+              <div className="empty">No compliance actions on this raise{log.truncated ? " within the scanned history" : ""}.</div>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Action</th>
+                      <th>Reason</th>
+                      <th>By</th>
+                      <th>Transaction</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {log.events.map((e, i) => (
+                      <tr key={`${e.hash}-${i}`}>
+                        <td className="num">{when(e.at)}</td>
+                        <td>
+                          {ACTION_LABEL[e.action]} {e.holder && <span className="mono">{short(e.holder)}</span>}
+                          {e.amount !== undefined && <> · {fmt(fromUnits(e.amount), 2)} tokens</>}
+                        </td>
+                        <td>{e.reason ?? "—"}</td>
+                        <td className="mono">{short(e.by)}</td>
+                        <td><TxLink hash={e.hash} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </section>
 

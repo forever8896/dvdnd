@@ -1296,6 +1296,10 @@ p {
   background: var(--red-soft);
   border-color: var(--red);
 }
+.banner-amber {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+}
 .geo-notice {
   background: var(--text);
   color: var(--bg);

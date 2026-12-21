@@ -47,10 +47,19 @@ export function capTableCsv(raise: CsvRaise, asset: string, holders: Holder[], n
   ]);
 }
 
+export type AuditLogCsvOptions = { truncated?: boolean };
+
 /** Every compliance action on the raise, in the order given (newest first). */
-export function auditLogCsv(raise: CsvRaise, entries: ComplianceEntry[], now = new Date()): string {
+export function auditLogCsv(raise: CsvRaise, entries: ComplianceEntry[], now = new Date(), options?: AuditLogCsvOptions): string {
+  const truncationRows: string[][] = options?.truncated
+    ? [
+        ["truncated", "yes"],
+        ["note", "History exceeded Horizon pagination limit (2,000 operations per account); older actions may be omitted."],
+      ]
+    : [];
+  const headerRows = [...header(raise, now).slice(0, -1), ...truncationRows, []];
   return csv([
-    ...header(raise, now),
+    ...headerRows,
     ["action", "target", "amount", "reason", "by", "tx_hash", "timestamp"],
     ...entries.map((e) => [
       e.action,
