@@ -11,6 +11,7 @@ import { countryName, gate } from "@/lib/chain";
 import { DIDIT_ENABLED } from "@/lib/config";
 import type { Signer } from "@/lib/stellar";
 import { isEligible, useWallet } from "@/lib/wallet";
+import { clearStoredCredential, readStoredCredential, writeStoredCredential } from "@/lib/witness-storage";
 import { fetchLeaves, leafFromCommitment, proveResidence, randomSecret, secretCommitment, type Credential, type SorobanProof } from "@/lib/zk";
 
 type Step = "form" | "kyc" | "issuing" | "proving" | "sign" | "verifying" | "done" | "ineligible";
@@ -22,8 +23,6 @@ const STEPS: { key: Step; label: string }[] = [
   { key: "verifying", label: "Verified on Stellar" },
 ];
 const STEP_INDEX: Record<Step, number> = { form: 0, kyc: 0, issuing: 1, proving: 2, sign: 3, verifying: 3, done: 4, ineligible: 0 };
-
-const credKey = (pk: string) => `dvdnd.credential.${pk}`;
 
 type IssueResponse = { index: number; hash: string; leaf: string; country: number; expiry: number; basis?: string };
 
@@ -39,6 +38,7 @@ export default function Verify() {
   const [proofMs, setProofMs] = useState<number | null>(null);
   const [usResident, setUsResident] = useState(false);
   const [erased, setErased] = useState(false);
+  const [localCleared, setLocalCleared] = useState(false);
   // A built proof waiting for the wallet's signature (external wallets sign on a click).
   const [proof, setProof] = useState<SorobanProof | null>(null);
   // A credential this browser already holds but hasn't registered (e.g. the signature never happened).
@@ -52,13 +52,18 @@ export default function Verify() {
 
   useEffect(() => {
     if (!investor) return;
-    try {
-      const raw = localStorage.getItem(credKey(investor.publicKey));
-      setStored(raw ? (JSON.parse(raw) as Credential) : null);
-    } catch {
-      setStored(null);
-    }
+    setStored(readStoredCredential(typeof window !== "undefined" ? window.localStorage : null, investor.publicKey));
   }, [investor]);
+
+  const clearLocalWitness = useCallback(
+    (publicKey: string) => {
+      clearStoredCredential(typeof window !== "undefined" ? window.localStorage : null, publicKey);
+      setStored(null);
+      setProof(null);
+      setLocalCleared(true);
+    },
+    [],
+  );
 
   const fail = useCallback((e: unknown) => {
     setError(e instanceof Error ? e.message : String(e));
@@ -74,8 +79,9 @@ export default function Verify() {
     async (investor: Signer, p: SorobanProof, kycSession?: string) => {
       setStep("verifying");
       const v = await gate.verifyAndRegister(investor, p);
+      // Erase sensitive witness & KYC session from browser storage immediately once registered on-chain.
+      clearLocalWitness(investor.publicKey);
       setVerifiedTx(v.hash);
-      setProof(null);
       await refresh();
       setStep("done");
       if (kycSession) {
@@ -87,7 +93,7 @@ export default function Verify() {
         if (res?.ok) setErased(true);
       }
     },
-    [refresh],
+    [clearLocalWitness, refresh],
   );
 
   /**
@@ -139,11 +145,8 @@ export default function Verify() {
           throw new Error("The issued credential doesn't match this browser's secret.");
         }
         const cred: Credential = { country: out.country, expiry: out.expiry, secret: s.toString(), leaf: out.leaf, index: out.index, kycSession: sessionId };
-        try {
-          localStorage.setItem(credKey(investor.publicKey), JSON.stringify(cred));
-        } catch {
-          /* the credential only lives for this page */
-        }
+        writeStoredCredential(typeof window !== "undefined" ? window.localStorage : null, investor.publicKey, cred);
+        setLocalCleared(false);
         setIssued(out);
         setStored(cred);
         await proveAndRegister(investor, cred);
@@ -251,14 +254,29 @@ export default function Verify() {
       <AnimatePresence mode="wait">
         <Stage key={`${step}-${where}`}>
           {alreadyEligible && (
-            <div className="banner banner-green">
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 800, color: "var(--green)" }}>You&apos;re already eligible</div>
-                <div>Valid until {new Date(eligibleUntil * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="banner banner-green">
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 800, color: "var(--green)" }}>You&apos;re already eligible</div>
+                  <div>Valid until {new Date(eligibleUntil * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</div>
+                </div>
+                <Link href="/discover" className="btn btn-primary btn-sm">
+                  Discover raises
+                </Link>
               </div>
-              <Link href="/discover" className="btn btn-primary btn-sm">
-                Discover raises
-              </Link>
+              {stored && (
+                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <span className="small">A local verification witness is still stored in this browser.</span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => clearLocalWitness(investor.publicKey)}>
+                    Clear local data
+                  </button>
+                </div>
+              )}
+              {localCleared && !stored && (
+                <div className="small" role="status">
+                  Local verification witness data cleared from this browser.
+                </div>
+              )}
             </div>
           )}
 
@@ -270,9 +288,11 @@ export default function Verify() {
                     You already have a verified credential for <b>{countryName(stored!.country)}</b> in this browser. Build the
                     proof and register it with {investor.label}.
                   </p>
-                  <button type="button" className="btn btn-primary btn-wide" style={{ alignSelf: "flex-start" }} onClick={resume}>
-                    Continue
-                  </button>
+                  <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                    <button type="button" className="btn btn-primary btn-wide" onClick={resume}>
+                      Continue
+                    </button>
+                  </div>
                 </>
               ) : where === null ? (
                 <>
@@ -360,9 +380,19 @@ export default function Verify() {
                 </div>
               )}
               {erased && <div className="small">Your identity check data was deleted at Didit. dvdnd keeps only your country.</div>}
-              <Link href="/discover" className="btn btn-primary btn-wide" style={{ alignSelf: "flex-start" }}>
-                Discover raises
-              </Link>
+              {localCleared && (
+                <div className="small">Temporary verification witness cleared from this browser&apos;s local storage.</div>
+              )}
+              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                <Link href="/discover" className="btn btn-primary btn-wide">
+                  Discover raises
+                </Link>
+                {!(localCleared && !stored) && (
+                  <button type="button" className="btn btn-link" onClick={() => clearLocalWitness(investor.publicKey)}>
+                    Clear local data
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
