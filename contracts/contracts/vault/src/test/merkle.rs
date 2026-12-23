@@ -106,9 +106,13 @@ impl Net {
             .close_period(&self.s.share, &self.s.company, &self.raise)
     }
 
+    fn tree(&self, leaves: &[Leaf]) -> Tree {
+        Tree::new(&self.s.env, &self.s.vault.address, &self.s.share, leaves)
+    }
+
     /// The company commits the tree for `leaves` and deposits their total.
     fn commit(&self, leaves: &[Leaf], reclaim_after: Option<u64>) -> Tree {
-        let tree = Tree::new(&self.s.env, leaves);
+        let tree = self.tree(leaves);
         let total = leaves.iter().map(|l| l.net_amount).sum();
         let res = self.try_commit(
             &self.s.company,
@@ -194,13 +198,15 @@ struct Tree {
 }
 
 impl Tree {
-    fn new(env: &Env, leaves: &[Leaf]) -> Tree {
+    fn new(env: &Env, vault: &Address, token: &Address, leaves: &[Leaf]) -> Tree {
         env.cost_estimate().budget().reset_unlimited();
         let mut empty = std::vec![[0u8; 32]];
         let mut levels = std::vec![leaves
             .iter()
             .map(|l| {
                 let mut b = Bytes::from_array(env, &[0]);
+                b.append(&vault.to_xdr(env));
+                b.append(&token.to_xdr(env));
                 b.append(&l.clone().to_xdr(env));
                 sha256(env, &b)
             })
@@ -345,7 +351,7 @@ fn two_tokens_have_separate_roots_and_claims() {
     v.start_period(&share);
     v.close_period(&share, &n.s.company, &raise);
     let second = [leaf(1, &a, 10 * U, INDIVIDUAL)];
-    let second_tree = Tree::new(env, &second);
+    let second_tree = Tree::new(env, &v.address, &share, &second);
     let net = second[0].net_amount;
     let root = second_tree.root();
     v.commit_root(&share, &n.s.company, &raise, &1, &root, &net, &None);
@@ -358,6 +364,43 @@ fn two_tokens_have_separate_roots_and_claims() {
     assert_eq!(v.claim_net(&share, &second[0], &second_tree.proof(0)), net);
     assert_eq!(n.s.usdc.balance(&a), 75 * U + net);
     assert_eq!(n.vault_usdc(), 0);
+}
+
+/// The same root committed for another token, or in another vault, as when a
+/// testnet root ends up on mainnet. Neither deposit can be claimed with it.
+#[test]
+fn a_proof_is_good_for_one_token_in_one_vault() {
+    let n = net_setup();
+    let env = &n.s.env;
+    let a = n.locked(100 * U);
+    n.s.vault.start_period(&n.s.share);
+    n.close();
+    let leaves = [leaf(1, &a, 100 * U, CORPORATE)];
+    let tree = n.commit(&leaves, None);
+    let (root, proof) = (tree.root(), tree.proof(0));
+
+    let other_share = env
+        .register_stellar_asset_contract_v2(Address::generate(env))
+        .address();
+    let other_raise = open_raise(&n.s, &n.offering, &other_share, &n.compliance);
+    let other_vault = VaultClient::new(env, &env.register(Vault, (n.s.usdc.address.clone(),)));
+    for (what, v, share, raise) in [
+        ("another token", &n.s.vault, &other_share, other_raise),
+        ("another vault", &other_vault, &n.s.share, n.raise),
+    ] {
+        StellarAssetClient::new(env, share).mint(&a, &U);
+        v.lock(share, &a, &U);
+        v.start_period(share);
+        v.close_period(share, &n.s.company, &raise);
+        v.commit_root(share, &n.s.company, &raise, &1, &root, &(75 * U), &None);
+        assert_eq!(
+            code(v.try_claim_net(share, &leaves[0], &proof)),
+            is(MerkleError::InvalidProof),
+            "{what}"
+        );
+    }
+    assert_eq!(n.claim(&leaves[0], &proof), None);
+    assert_eq!(n.s.usdc.balance(&a), 75 * U);
 }
 
 #[test]
@@ -451,7 +494,7 @@ fn refuses_a_tree_of_another_depth() {
     n.s.vault.start_period(&n.s.share);
     n.close();
     let leaves = [leaf(1, &a, 100 * U, 0)];
-    let tree = Tree::new(&n.s.env, &leaves);
+    let tree = n.tree(&leaves);
     let shallow = BytesN::from_array(&n.s.env, &tree.levels[3][0]);
     let commit = n.try_commit(&n.s.company, 1, &shallow, 100 * U, None);
     assert_eq!(commit, None);
@@ -479,7 +522,7 @@ fn refuses_leaves_whose_amounts_do_not_add_up() {
         amounts(100, 100, 0),
         amounts(i128::MIN, 1, i128::MAX),
     ];
-    let tree = Tree::new(&n.s.env, &bad);
+    let tree = n.tree(&bad);
     assert_eq!(
         n.try_commit(&n.s.company, 1, &tree.root(), 1_000, None),
         None
@@ -495,7 +538,7 @@ fn only_the_company_or_its_compliance_account_pays() {
     let env = &n.s.env;
     let a = n.locked(100 * U);
     n.s.vault.start_period(&n.s.share);
-    let root = Tree::new(env, &[leaf(1, &a, 100 * U, 0)]).root();
+    let root = n.tree(&[leaf(1, &a, 100 * U, 0)]).root();
     let usdc = StellarAssetClient::new(env, &n.s.usdc.address);
     let not_payer = is(MerkleError::NotPayer);
     let close =
@@ -536,7 +579,7 @@ fn every_call_needs_the_right_signature() {
     v.close_period(&n.s.share, &n.s.company, &n.raise);
     assert_eq!(signer(), n.s.company);
     let leaves = [leaf(1, &a, 100 * U, 0), leaf(1, &n.compliance, U, 0)];
-    let tree = Tree::new(&n.s.env, &leaves);
+    let tree = n.tree(&leaves);
     let opens = n.s.env.ledger().timestamp() + MIN_CLAIM_WINDOW;
     v.commit_root(
         &n.s.share,
@@ -584,7 +627,7 @@ fn every_call_needs_the_right_signature() {
 fn a_root_is_final_and_only_for_a_period_that_ended() {
     let n = net_setup();
     let a = n.locked(100 * U);
-    let root = Tree::new(&n.s.env, &[leaf(1, &a, 100 * U, 0)]).root();
+    let root = n.tree(&[leaf(1, &a, 100 * U, 0)]).root();
     let commit = |period, total| n.try_commit(&n.s.company, period, &root, total, None);
     let running = is(MerkleError::PeriodNotEnded);
 
@@ -628,7 +671,7 @@ fn a_wrong_root_cannot_spend_other_money() {
 
     // Period 2: the leaves add up to 200 USDC, but only 150 were deposited.
     let bad = [leaf(2, &a, 100 * U, 0), leaf(2, &b, 100 * U, 0)];
-    let bad_tree = Tree::new(&n.s.env, &bad);
+    let bad_tree = n.tree(&bad);
     assert_eq!(
         n.try_commit(&n.s.company, 2, &bad_tree.root(), 150 * U, None),
         None
@@ -659,7 +702,7 @@ fn the_payer_takes_back_only_what_is_left_after_the_window() {
     let now = n.s.env.ledger().timestamp();
     let opens = now + MIN_CLAIM_WINDOW;
     let first = leaves(1);
-    let root = Tree::new(&n.s.env, &first).root();
+    let root = n.tree(&first).root();
     assert_eq!(
         n.try_commit(&n.s.company, 1, &root, 225 * U, Some(opens - 1)),
         is(MerkleError::InvalidWindow)
@@ -780,14 +823,16 @@ fn records_outlive_the_shortest_claim_window() {
 fn hashes_match_the_javascript_sdk() {
     let n = net_setup();
     let env = &n.s.env;
-    let holder = |s| Address::from_str(env, s);
-    let a = holder("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
-    let b = holder("GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN");
+    let address = |s| Address::from_str(env, s);
+    let vault = address("CDTPBIP3WQ6ISGLNZ7F67BMQR4M2WTC7PTCPJRCSFBDJO5LWQPL67HTD");
+    let token = address("CA6ENHU5NRMHLU32IPZVHVHYRZQ7Z6ASYZXO4NCXIZNEBMG2IFJ6AUB2");
+    let a = address("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+    let b = address("GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN");
     let leaves = [
         leaf(1, &a, 300 * U, INDIVIDUAL),
         leaf(1, &b, 100 * U, CORPORATE),
     ];
-    let tree = Tree::new(env, &leaves);
+    let tree = Tree::new(env, &vault, &token, &leaves);
     let hex = |h: &[u8; 32]| {
         h.iter()
             .map(|b| std::format!("{b:02x}"))
@@ -795,11 +840,11 @@ fn hashes_match_the_javascript_sdk() {
     };
     assert_eq!(
         hex(&tree.levels[0][0]),
-        "6c2fb2e730e201370f9a4ef924cb971725035e1c40087ef56eb530faf930979c"
+        "2316272673d277ed3fcdfd1a948060a3cb90d7e1a1b29ffed241bd6615501bd8"
     );
     assert_eq!(
         hex(&tree.root().to_array()),
-        "7ae222e0642e181b14d57c3b8e5436c63d4089181bbbd3a7fd2872ec28c91fca"
+        "9241558170ac834a0dd64e6238e8465d073225106c551da773bc69286aadcde4"
     );
 }
 

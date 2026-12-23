@@ -72,7 +72,8 @@ pub enum MerkleError {
 }
 
 /// What one holder is due for one period, in USDC units. Hashed as
-/// `sha256(0x00 || XDR(leaf))`.
+/// `sha256(0x00 || XDR(vault) || XDR(token) || XDR(leaf))`, so a proof is good
+/// for one token in one vault. The vault's address differs between networks.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Leaf {
@@ -199,7 +200,7 @@ impl Vault {
             panic_with_error!(&env, Error::InvalidAmount);
         }
         let now = env.ledger().timestamp();
-        if reclaim_after.is_some_and(|t| t < now + MIN_CLAIM_WINDOW) {
+        if reclaim_after.is_some_and(|t| t < now.saturating_add(MIN_CLAIM_WINDOW)) {
             panic_with_error!(&env, MerkleError::InvalidWindow);
         }
         let mut pool = load_pool(&env, &token);
@@ -262,7 +263,7 @@ impl Vault {
         {
             panic_with_error!(&env, MerkleError::InvalidLeaf);
         }
-        if !verify(&env, &leaf, &proof, &dist.root) {
+        if !verify(&env, &token, &leaf, &proof, &dist.root) {
             panic_with_error!(&env, MerkleError::InvalidProof);
         }
         // Only when the leaves add up to more than was deposited.
@@ -363,11 +364,19 @@ fn field<T: TryFromVal<Env, Val>>(env: &Env, map: &Map<Symbol, Val>, name: &str)
         .unwrap_or_else(|| panic_with_error!(env, MerkleError::NotPayer))
 }
 
-fn verify(env: &Env, leaf: &Leaf, proof: &Vec<BytesN<32>>, root: &BytesN<32>) -> bool {
+fn verify(
+    env: &Env,
+    token: &Address,
+    leaf: &Leaf,
+    proof: &Vec<BytesN<32>>,
+    root: &BytesN<32>,
+) -> bool {
     if proof.len() != DEPTH {
         return false;
     }
     let mut preimage = Bytes::from_array(env, &[LEAF_PREFIX]);
+    preimage.append(&env.current_contract_address().to_xdr(env));
+    preimage.append(&token.to_xdr(env));
     preimage.append(&leaf.to_xdr(env));
     let mut hash = env.crypto().sha256(&preimage).to_bytes();
     for sibling in proof.iter() {
