@@ -291,7 +291,7 @@ export async function inspectWasmInterface(rootDir, name) {
         type: formatWasmSpecType(input.type),
       })),
       returnType,
-      doc: String(json.doc ?? fn.doc ?? "").trim(),
+      doc: String(json.doc ?? fn.doc ?? "").replace(/\\n|\s+/g, " ").trim(),
     };
   });
 
@@ -300,7 +300,7 @@ export async function inspectWasmInterface(rootDir, name) {
     const params = json.params ?? ev.params ?? [];
     return {
       name: String(json.name ?? ev.name),
-      doc: String(json.doc ?? ev.doc ?? "").trim(),
+      doc: String(json.doc ?? ev.doc ?? "").replace(/\\n|\s+/g, " ").trim(),
       fields: params.map((p) => ({
         name: String(p.name),
         type: formatWasmSpecType(p.type),
@@ -316,7 +316,7 @@ export async function inspectWasmInterface(rootDir, name) {
       return {
         name: String(json.name ?? err.name),
         code: Number(json.value ?? err.value),
-        doc: String(json.doc ?? err.doc ?? "").trim(),
+        doc: String(json.doc ?? err.doc ?? "").replace(/\\n|\s+/g, " ").trim(),
       };
     })
     .sort((a, b) => a.code - b.code);
