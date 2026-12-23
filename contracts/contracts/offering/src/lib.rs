@@ -186,6 +186,8 @@ enum DataKey {
     Holder(u32, Address),
     /// The investor's own accreditation statement (506(c)).
     SelfCertified(Address),
+    /// Investor actually met the 506(c) self-certified minimum during `invest`.
+    MetSelfCertMinimum(u32, Address),
     /// A verifier's attestation, valid until the stored time.
     Attested(Address, Address),
     /// Frozen by lock-up (not by compliance), so `release` may lift it.
@@ -462,6 +464,26 @@ impl Offering {
             panic_with_error!(&env, Error::BelowMinimum);
         }
         check_eligible(&env, &config, &raise, &investor, total);
+        if raise.terms.exemption != Exemption::RegS
+            && env
+                .storage()
+                .persistent()
+                .get::<_, Accreditation>(&DataKey::SelfCertified(investor.clone()))
+                .is_some_and(|a| {
+                    total
+                        >= if a.entity {
+                            ENTITY_SELF_CERTIFIED_MINIMUM
+                        } else {
+                            SELF_CERTIFIED_MINIMUM
+                        }
+                })
+        {
+            set_persistent(
+                &env,
+                &DataKey::MetSelfCertMinimum(raise_id, investor.clone()),
+                &true,
+            );
+        }
         if previous == 0 {
             count_holder(&env, &mut raise, &investor);
             raise.investors += 1;
@@ -808,11 +830,7 @@ fn check_eligible(env: &Env, config: &Config, raise: &Raise, investor: &Address,
         && env
             .storage()
             .persistent()
-            .has(&DataKey::Holder(raise.id, investor.clone()))
-        && env
-            .storage()
-            .persistent()
-            .has(&DataKey::SelfCertified(investor.clone()));
+            .has(&DataKey::MetSelfCertMinimum(raise.id, investor.clone()));
     if !met_minimum && !eligible(env, config, raise, investor, amount) {
         panic_with_error!(env, Error::NotEligible);
     }
