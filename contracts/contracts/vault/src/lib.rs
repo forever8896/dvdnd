@@ -354,4 +354,6 @@ fn save_position(env: &Env, token: &Address, holder: &Address, pos: &Position) {
         .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
+#[cfg(any(test, feature = "merkle"))]
+pub mod merkle;
 mod test;

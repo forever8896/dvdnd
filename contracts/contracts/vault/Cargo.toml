@@ -8,10 +8,16 @@ publish = false
 crate-type = ["lib", "cdylib"]
 doctest = false
 
+[features]
+# Per-holder net dividends (src/merkle.rs): a testnet prototype, off by default so
+# the default wasm keeps the deployed vault's interface.
+merkle = []
+
 [dependencies]
 soroban-sdk = { workspace = true }
 
 [dev-dependencies]
+offering = { path = "../offering" }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 # Property tests only. Default features are off: the fork and timeout runners are not used.
 proptest = { version = "1.12", default-features = false, features = ["std"] }

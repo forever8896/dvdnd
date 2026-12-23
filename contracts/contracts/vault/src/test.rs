@@ -150,4 +150,5 @@ fn rejects_bad_amounts() {
     assert!(s.vault.try_unlock(&s.share, &a, &(11 * U)).is_err());
 }
 
+mod merkle;
 mod properties;

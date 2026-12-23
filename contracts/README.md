@@ -14,4 +14,6 @@ cargo test                 # host tests for every contract
 stellar contract build     # wasm in target/wasm32v1-none/release/
 ```
 
+`vault` also holds a testnet prototype for paying each holder a different net dividend, off by default behind the `merkle` feature: see [`../docs/vault-merkle-dividends.md`](../docs/vault-merkle-dividends.md).
+
 Deploying to testnet: see `../scripts/testnet/`.
