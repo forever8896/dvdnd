@@ -8,6 +8,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ShieldCheck } from "@/components/icons";
 import { ease, Heading, Rail, Stage } from "@/components/onboard";
 import { Toast } from "@/components/ui";
+import { DNSProviderHelper } from "@/components/dns-helper";
+import { DNSAutoCheck } from "@/components/dns-auto-check";
 import { CompanyStatus, COUNTRY_OPTIONS, countryName, errorText, parseProfile, type Company, type Profile } from "@/lib/chain";
 import { PERIODS } from "@/lib/agreement";
 import { agreementText, register, sha256, signAgreement } from "@/lib/company";
@@ -376,13 +378,12 @@ type DnsStatus = {
 };
 
 function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promise<void> }) {
+  const { signer } = useWallet();
   const known = parseProfile(company).registry;
   const [registryNumber, setRegistryNumber] = useState(known?.id ?? "");
   const [director, setDirector] = useState("");
   const [busy, setBusy] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [dns, setDns] = useState<DnsStatus | null>(null);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: initial } = useAsync(() => fetchDns(company.id), [company.id]);
   const status = dns ?? initial;
@@ -397,21 +398,10 @@ function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promi
   }
 
   async function check() {
-    setChecking(true);
     try {
       setDns(await fetchDns(company.id));
     } finally {
-      setChecking(false);
-    }
-  }
-
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* the value stays selectable */
+      // Refresh done
     }
   }
 
@@ -454,36 +444,24 @@ function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promi
               Add this TXT record in your DNS provider for <b style={{ color: "var(--text)" }}>{status.domain}</b>. It ties
               the domain to this registration and your wallet.
             </p>
-            <div style={{ background: "var(--surface)", padding: 14, display: "grid", gridTemplateColumns: "70px 1fr", rowGap: 8, columnGap: 12, fontSize: 13 }}>
-              <span className="label" style={{ paddingTop: 2 }}>Type</span>
-              <span className="mono">TXT</span>
-              <span className="label" style={{ paddingTop: 2 }}>Name</span>
-              <span className="mono" style={{ overflowWrap: "anywhere" }}>
-                _dvdnd <span className="muted">(or @ for {status.domain} itself)</span>
-              </span>
-              <span className="label" style={{ paddingTop: 2 }}>Value</span>
-              <span className="mono" style={{ overflowWrap: "anywhere", userSelect: "all" }}>{status.value}</span>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => copy(status.value)}>
-                {copied ? "Copied" : "Copy value"}
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={check} disabled={checking}>
-                {checking ? "Checking DNS…" : "Check DNS"}
-              </button>
-            </div>
+            
+            {/* DNS Provider Helper with tabs and copy buttons */}
+            <DNSProviderHelper domain={status.domain} companyId={company.id} owner={signer.company!.publicKey} />
+            
+            {/* Auto-check with live feedback */}
+            <DNSAutoCheck
+              companyId={company.id}
+              expectedValue={`${company.id}:${signer.company!.publicKey}`}
+              onVerified={check}
+            />
+            
             {verified ? (
               <Toast kind="ok" title={`Record found on ${status.check!.foundAt}`}>
                 {status.domain} is under your control.
               </Toast>
             ) : status.error ? (
               <Toast kind="error" title="DNS lookup failed">{status.error}</Toast>
-            ) : (
-              <Toast kind="pending" title="Waiting for the record">
-                New records usually appear within a few minutes, sometimes up to an hour.
-                {status.check?.seen.length ? ` Found a different dvdnd record: ${status.check.seen.join("; ")}` : ""}
-              </Toast>
-            )}
+            ) : null}
           </>
         )}
       </section>

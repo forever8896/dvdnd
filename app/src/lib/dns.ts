@@ -5,6 +5,123 @@
 const RESOLVERS = ["https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"];
 const TXT = 16;
 
+/** DNS provider configurations for copy-paste helpers */
+export type DNSProvider = "cloudflare" | "ovh" | "namecheap" | "route53" | "generic";
+
+export interface DNSProviderConfig {
+  name: string;
+  hostFormat: "apex" | "subdomain" | "fqdn";
+  hostExample: (_domain: string) => string;
+  valueFormat: "plain" | "quoted";
+  notes?: string;
+}
+
+export const DNS_PROVIDERS: Record<DNSProvider, DNSProviderConfig> = {
+  cloudflare: {
+    name: "Cloudflare",
+    hostFormat: "subdomain",
+    hostExample: (_domain) => "_dvdnd",
+    valueFormat: "plain",
+    notes: "In DNS > Records, use _dvdnd as Name (or @ for apex)",
+  },
+  ovh: {
+    name: "OVH",
+    hostFormat: "subdomain",
+    hostExample: (_domain) => "_dvdnd",
+    valueFormat: "plain",
+    notes: "In DNS Zone, use _dvdnd as Subdomain (leave empty for apex)",
+  },
+  namecheap: {
+    name: "Namecheap",
+    hostFormat: "subdomain",
+    hostExample: (_domain) => "_dvdnd",
+    valueFormat: "plain",
+    notes: "In Advanced DNS, use _dvdnd as Host (or @ for apex)",
+  },
+  route53: {
+    name: "AWS Route 53",
+    hostFormat: "fqdn",
+    hostExample: (domain) => `_dvdnd.${domain}.`,
+    valueFormat: "quoted",
+    notes: "Use FQDN with trailing dot. Value should be in quotes.",
+  },
+  generic: {
+    name: "Other Provider",
+    hostFormat: "subdomain",
+    hostExample: (_domain) => "_dvdnd",
+    valueFormat: "plain",
+    notes: "Most providers: use _dvdnd or @ for apex. Some require FQDN with trailing dot.",
+  },
+};
+
+export interface DNSInstructions {
+  provider: DNSProvider;
+  host: string;
+  type: "TXT";
+  value: string;
+  config: DNSProviderConfig;
+}
+
+/** Generate DNS instructions for a specific provider */
+export function getDNSInstructions(
+  domain: string,
+  companyId: number,
+  owner: string,
+  provider: DNSProvider = "generic"
+): DNSInstructions {
+  const config = DNS_PROVIDERS[provider];
+  const value = expectedRecord(companyId, owner);
+  
+  let host: string;
+  if (config.hostFormat === "fqdn") {
+    host = `_dvdnd.${domain}.`;
+  } else {
+    host = "_dvdnd";
+  }
+  
+  const formattedValue = config.valueFormat === "quoted" ? `"${value}"` : value;
+  
+  return {
+    provider,
+    host,
+    type: "TXT",
+    value: formattedValue,
+    config,
+  };
+}
+
+/** Format observed records for comparison display */
+export function formatObservedRecords(check: { verified: boolean; foundAt?: string; seen: string[] }): {
+  status: "verified" | "wrong-record" | "not-found";
+  message: string;
+  details?: string[];
+} {
+  if (check.verified) {
+    return {
+      status: "verified",
+      message: `Record found on ${check.foundAt}`,
+    };
+  }
+  
+  if (check.seen.length > 0) {
+    return {
+      status: "wrong-record",
+      message: "Found different dvdnd-verify record(s)",
+      details: check.seen,
+    };
+  }
+  
+  return {
+    status: "not-found",
+    message: "No dvdnd-verify record found yet",
+  };
+}
+
+/** Parse and normalize TXT record for comparison (strips quotes, trims whitespace) */
+export function normalizeTxtRecord(record: string): string {
+  return record.trim().replace(/^["']|["']$/g, "");
+}
+
 /** The TXT record value a company must publish. */
 export function expectedRecord(companyId: number, owner: string) {
   return `dvdnd-verify=${companyId}:${owner}`;
