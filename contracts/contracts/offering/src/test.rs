@@ -844,3 +844,26 @@ fn combined_raise_takes_residents_and_accredited_investors() {
         Err(err(Error::InvalidTerms))
     );
 }
+
+#[test]
+fn compliance_cannot_freeze_unfreeze_or_clawback_vault_or_self() {
+    let s = setup();
+    let terms = reg_s(&s);
+    let id = open(&s, 10 * USDC, 1_000 * USDC, &terms);
+    let reason = String::from_str(&s.env, "court order");
+
+    for protected in [&s.vault.address, &s.offering.address] {
+        assert_eq!(
+            s.offering.try_freeze_holder(&id, protected, &reason),
+            Err(err(Error::InvalidTerms))
+        );
+        assert_eq!(
+            s.offering.try_unfreeze_holder(&id, protected, &reason),
+            Err(err(Error::InvalidTerms))
+        );
+        assert_eq!(
+            s.offering.try_clawback(&id, protected, &USDC, &reason),
+            Err(err(Error::InvalidTerms))
+        );
+    }
+}
