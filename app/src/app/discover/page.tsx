@@ -9,11 +9,15 @@ import { EXEMPTION_LABEL,
   fromUnits,
   initials,
   listListings,
-  targetYield,
   type Listing,
 } from "@/lib/chain";
-import { IS_TESTNET } from "@/lib/config";
+import { IS_TESTNET, TRADE_ENABLED } from "@/lib/config";
 import { useAsync } from "@/lib/hooks";
+import {
+  DISCOVER_PROFIT_SHARE_LABEL,
+  discoverDisplayStatus,
+  partitionDiscoverListings,
+} from "@/lib/trade-policy";
 
 type Tab = "raises" | "trading";
 
@@ -23,9 +27,10 @@ export default function Discover() {
 
   const { raises, trading } = useMemo(() => {
     const all = data ?? [];
+    const partitioned = partitionDiscoverListings(all, (l) => displayStatus(l.raise), TRADE_ENABLED);
     return {
-      raises: all.filter((l) => displayStatus(l.raise) !== "Trading").sort(byDeadline),
-      trading: all.filter((l) => displayStatus(l.raise) === "Trading"),
+      raises: partitioned.raises.sort(byDeadline),
+      trading: partitioned.trading,
     };
   }, [data]);
 
@@ -38,14 +43,16 @@ export default function Discover() {
             Profitable businesses raising against a share of future profit. Fixed price, all-or-nothing.
           </p>
         </div>
-        <div className="seg" role="group" aria-label="View">
-          <button type="button" aria-pressed={tab === "raises"} onClick={() => setTab("raises")}>
-            Raises · {raises.length}
-          </button>
-          <button type="button" aria-pressed={tab === "trading"} onClick={() => setTab("trading")}>
-            Trading · {trading.length}
-          </button>
-        </div>
+        {TRADE_ENABLED && (
+          <div className="seg" role="group" aria-label="View">
+            <button type="button" aria-pressed={tab === "raises"} onClick={() => setTab("raises")}>
+              Raises · {raises.length}
+            </button>
+            <button type="button" aria-pressed={tab === "trading"} onClick={() => setTab("trading")}>
+              Trading · {trading.length}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="rule" />
@@ -72,7 +79,7 @@ export default function Discover() {
           </div>
         ))}
 
-      {data && tab === "trading" && (
+      {data && TRADE_ENABLED && tab === "trading" && (
         <div style={{ display: "flex", flexDirection: "column" }}>
           {trading.map((l) => (
             <TradingRow key={l.raise.id} l={l} />
@@ -96,7 +103,7 @@ function byDeadline(a: Listing, b: Listing) {
 
 
 function RaiseCard({ l }: { l: Listing }) {
-  const status = displayStatus(l.raise);
+  const status = discoverDisplayStatus(displayStatus(l.raise), TRADE_ENABLED);
   return (
     <Link
       href={`/raise/${l.raise.id}`}
@@ -116,8 +123,8 @@ function RaiseCard({ l }: { l: Listing }) {
         <StatusPill status={status} />
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
-        <Stat label="Target yield" value={`${(targetYield(l) * 100).toFixed(1)}%`} />
-        <Stat label="Profit committed" value={`${l.company.payout_bps / 100}%`} />
+        <Stat label={DISCOVER_PROFIT_SHARE_LABEL} value={`${l.company.payout_bps / 100}%`} />
+        <Stat label="Share price" value={fmt(fromUnits(l.raise.price), 2)} unit="USDC" />
         <Stat label="Closes in" value={timeLeft(l.raise.deadline).short} />
       </div>
       <RaiseProgress
@@ -155,7 +162,7 @@ function TradingRow({ l }: { l: Listing }) {
         </div>
       </div>
       <Stat label="Raise price" value={fmt(fromUnits(l.raise.price), 2)} unit="USDC" size={18} />
-      <Stat label="Target yield" value={`${(targetYield(l) * 100).toFixed(1)}%`} size={18} tone="green" />
+      <Stat label={DISCOVER_PROFIT_SHARE_LABEL} value={`${l.company.payout_bps / 100}%`} size={18} />
       <Stat label="Raised" value={fmt(fromUnits(l.raise.raised))} unit="USDC" size={18} />
       <StatusPill status="Trading" />
     </Link>
