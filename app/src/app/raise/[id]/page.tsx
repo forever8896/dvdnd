@@ -5,6 +5,7 @@ import { use, useState } from "react";
 import { ShieldCheck } from "@/components/icons";
 import { AccreditationBox, useAccreditation } from "@/components/accreditation";
 import { InvestModal } from "@/components/invest-modal";
+import { RaiseCalculator } from "@/components/raise-calculator";
 import { CountryChip, RaiseProgress, StatusPill, Toast, TxLink, fmt, timeLeft, when } from "@/components/ui";
 import { CONTRACTS, NETWORK } from "@/lib/config";
 import {
@@ -206,13 +207,14 @@ function KeyNumbers({ l }: { l: Listing }) {
 
 function Overview({ l }: { l: Listing }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 680 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 720 }}>
       <h2 className="h2">About {l.company.name}</h2>
       <p>{l.profile.description || "The company hasn't added a description yet."}</p>
       <p className="muted">
         The company commits {l.company.payout_bps / 100}% of audited yearly net profit to token holders for as long as
         the business operates. Dividends are paid in USDC to tokens locked for the full period.
       </p>
+      <RaiseCalculator listing={l} />
     </div>
   );
 }
