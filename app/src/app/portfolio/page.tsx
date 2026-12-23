@@ -6,6 +6,7 @@ import { Lock } from "@/components/icons";
 import { LockModal } from "@/components/lock-modal";
 import { StatusPill, Toast, TxLink, fmt, when } from "@/components/ui";
 import { countryName, displayStatus, errorText, fromUnits, initials, lockedUp, offering, RaiseState, targetYield, vault } from "@/lib/chain";
+import { TRADE_ENABLED } from "@/lib/config";
 import { download } from "@/lib/download";
 import { useAsync } from "@/lib/hooks";
 import { toIcs, upcomingEvents } from "@/lib/ics";
@@ -173,7 +174,7 @@ export default function PortfolioPage() {
                           <td className="r num">{fmt(total * price, 2)}</td>
                           <td className="r num green">{(targetYield(h.listing) * 100).toFixed(1)}%</td>
                           <td className="r" style={{ whiteSpace: "nowrap" }}>
-                            {!lockedUp(h.listing.raise) && !h.frozen && (
+                            {TRADE_ENABLED && !lockedUp(h.listing.raise) && !h.frozen && (
                               <Link
                                 href={`/trade/${h.listing.raise.id}`}
                                 className="btn btn-secondary btn-sm"

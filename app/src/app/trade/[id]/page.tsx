@@ -4,8 +4,14 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { Toast, TxLink, fmt, when } from "@/components/ui";
 import { errorText, getListing, lockedUp, offering, RaiseState } from "@/lib/chain";
+import { TRADE_ENABLED } from "@/lib/config";
 import { useAsync } from "@/lib/hooks";
 import { cancelOrder, myOffers, orderBook, placeOrder, recentTrades, shareToken, standing } from "@/lib/trade";
+import {
+  SELF_CUSTODIAL_TRADE_BANNER,
+  SELF_CUSTODIAL_TRADE_DISCLOSURES,
+  TRADE_DISABLED_NOTICE,
+} from "@/lib/trade-policy";
 import { useWallet } from "@/lib/wallet";
 
 const date = when;
@@ -16,6 +22,7 @@ export default function TradePage({ params }: { params: Promise<{ id: string }> 
   const { signer, refresh } = useWallet();
   const investor = signer.investor;
   const { data: market, reload } = useAsync(async () => {
+    if (!TRADE_ENABLED) return null;
     const listing = await getListing(raiseId);
     const asset = await shareToken(listing.raise.token);
     const [book, trades, me, offers] = await Promise.all([
@@ -32,6 +39,25 @@ export default function TradePage({ params }: { params: Promise<{ id: string }> 
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<{ title: string; hash: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  if (!TRADE_ENABLED)
+    return (
+      <main id="main-content" className="page" style={{ maxWidth: 820 }}>
+        <nav aria-label="Breadcrumb" className="small">
+          <Link href={`/raise/${raiseId}`}>Raise #{raiseId}</Link> <span aria-hidden="true">/</span>{" "}
+          <span aria-current="page">Trade</span>
+        </nav>
+        <h1 className="h1" style={{ marginTop: 6 }}>Secondary trading unavailable</h1>
+        <div className="empty" role="status">
+          <div style={{ fontWeight: 800 }}>{TRADE_DISABLED_NOTICE.title}</div>
+          <p className="muted" style={{ margin: "6px 0 0" }}>{TRADE_DISABLED_NOTICE.body}</p>
+          <div style={{ display: "flex", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
+            <Link href={`/raise/${raiseId}`} className="btn btn-primary btn-sm">Back to raise</Link>
+            <Link href="/discover" className="btn btn-secondary btn-sm">Discover raises</Link>
+          </div>
+        </div>
+      </main>
+    );
 
   if (!market)
     return (
@@ -72,6 +98,9 @@ export default function TradePage({ params }: { params: Promise<{ id: string }> 
         Limit orders on Stellar&apos;s order book, {asset.code} against USDC. Only wallets the offering contract has
         authorized can hold {asset.code}, so you trade only with other eligible holders.
       </p>
+      <div className="banner banner-amber" style={{ marginTop: 12 }}>
+        <span className="small">{SELF_CUSTODIAL_TRADE_BANNER}</span>
+      </div>
     </div>
   );
 
@@ -206,6 +235,34 @@ export default function TradePage({ params }: { params: Promise<{ id: string }> 
           )}
         </section>
       </div>
+
+      <section
+        aria-labelledby="trade-disclosures-heading"
+        style={{
+          marginTop: 12,
+          padding: 18,
+          background: "var(--surface)",
+          borderTop: "2px solid var(--line)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 12,
+        }}
+      >
+        <div>
+          <div className="label">Self-custodial interface disclosures</div>
+          <h2 id="trade-disclosures-heading" className="h3" style={{ marginTop: 4 }}>
+            Important information about Stellar SDEX order submission
+          </h2>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 14 }}>
+          {SELF_CUSTODIAL_TRADE_DISCLOSURES.map((item) => (
+            <div key={item.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{item.heading}</div>
+              <p className="small" style={{ margin: 0 }}>{item.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </main>
   );
 }

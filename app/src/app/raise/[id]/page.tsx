@@ -6,7 +6,7 @@ import { ShieldCheck } from "@/components/icons";
 import { AccreditationBox, useAccreditation } from "@/components/accreditation";
 import { InvestModal } from "@/components/invest-modal";
 import { CountryChip, RaiseProgress, StatusPill, Toast, TxLink, fmt, timeLeft, when } from "@/components/ui";
-import { CONTRACTS, NETWORK } from "@/lib/config";
+import { CONTRACTS, NETWORK, TRADE_ENABLED } from "@/lib/config";
 import {
   contribution,
   countryName,
@@ -529,7 +529,7 @@ function RaisePanel({ l, onChange }: { l: Listing; onChange: () => void }) {
         </button>
       )}
 
-      {r.state === RaiseState.Succeeded && !lockedUp(r) && (
+      {TRADE_ENABLED && r.state === RaiseState.Succeeded && !lockedUp(r) && (
         <Link href={`/trade/${r.id}`} className="btn btn-primary btn-block">
           Trade on the order book
         </Link>

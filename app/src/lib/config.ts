@@ -4,6 +4,8 @@
 // NEXT_PUBLIC_* variables. Mainnet has no contract defaults: deploy with
 // scripts/testnet/deploy.sh (STELLAR_NETWORK=mainnet) and set the IDs.
 
+import { parseTradeEnabled } from "./trade-policy";
+
 export type NetworkName = "testnet" | "mainnet";
 
 export const NETWORK_NAME: NetworkName = process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
@@ -88,3 +90,9 @@ export const DIDIT_ENABLED = process.env.NEXT_PUBLIC_DIDIT_ENABLED === "1";
 
 /** Testnet-only CAP-15 fee sponsorship for allowlisted investor actions (claim, lock/unlock, share-token offers). */
 export const FEE_SPONSORSHIP_ENABLED = IS_TESTNET && process.env.NEXT_PUBLIC_FEE_SPONSORSHIP_ENABLED === "1";
+
+/**
+ * Gates the hosted secondary order-book UI (`/trade/[id]` and trade tabs/CTAs).
+ * Set `NEXT_PUBLIC_TRADE_ENABLED=0` to disable cleanly; mainnet defaults to off.
+ */
+export const TRADE_ENABLED = parseTradeEnabled(process.env.NEXT_PUBLIC_TRADE_ENABLED, IS_TESTNET);
