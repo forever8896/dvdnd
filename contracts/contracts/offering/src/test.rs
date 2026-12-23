@@ -844,3 +844,41 @@ fn combined_raise_takes_residents_and_accredited_investors() {
         Err(err(Error::InvalidTerms))
     );
 }
+
+#[test]
+fn small_holder_cannot_gain_506c_eligibility_via_self_certify() {
+    let s = setup();
+    let mut terms = reg_d(&s);
+    terms.exemption = Exemption::RegSAnd506c;
+    let id = open(&s, 10 * USDC, 1_000_000 * USDC, &terms);
+
+    // Small investor qualifies via temporary verifier attestation (below $200k).
+    let small = Address::generate(&s.env);
+    s.usdc_admin.mint(&small, &(100 * USDC));
+    let verifier = terms.verifier.clone().unwrap();
+    s.offering
+        .attest_accredited(&verifier, &small, &(DEADLINE + 10));
+    s.offering.invest(&id, &small, &(100 * USDC));
+
+    // Large investor meets the $200k self-certified minimum during invest().
+    let large = Address::generate(&s.env);
+    s.usdc_admin.mint(&large, &(200_000 * USDC));
+    s.offering
+        .self_certify(&large, &BytesN::from_array(&s.env, &[9; 32]), &false);
+    s.offering.invest(&id, &large, &(200_000 * USDC));
+
+    // Close raise successfully and advance past both attestation expiry and lock-up.
+    s.env.ledger().set_timestamp(terms.lockup_until + 1);
+    s.offering.finalize(&id);
+
+    // Small holder later calls self_certify() without ever meeting the minimum.
+    s.offering
+        .self_certify(&small, &BytesN::from_array(&s.env, &[8; 32]), &false);
+
+    // authorize_holder() (amount == 0) must reject small holder but allow large holder.
+    assert_eq!(
+        s.offering.try_authorize_holder(&id, &small),
+        Err(err(Error::NotEligible))
+    );
+    s.offering.authorize_holder(&id, &large);
+}
