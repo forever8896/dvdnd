@@ -631,6 +631,7 @@ impl Offering {
         let raise = load_raise(&env, raise_id);
         raise.terms.compliance.require_auth();
         require_reason(&env, &reason);
+        require_not_protected(&env, &holder);
         token::StellarAssetClient::new(&env, &raise.token).set_authorized(&holder, &false);
         // A compliance freeze outlasts lock-up: `release` must not lift it.
         env.storage()
@@ -651,6 +652,7 @@ impl Offering {
         let raise = load_raise(&env, raise_id);
         raise.terms.compliance.require_auth();
         require_reason(&env, &reason);
+        require_not_protected(&env, &holder);
         if env.ledger().timestamp() < raise.terms.lockup_until {
             panic_with_error!(&env, Error::LockedUp);
         }
@@ -672,6 +674,7 @@ impl Offering {
         let raise = load_raise(&env, raise_id);
         raise.terms.compliance.require_auth();
         require_reason(&env, &reason);
+        require_not_protected(&env, &holder);
         if amount <= 0 {
             panic_with_error!(&env, Error::InvalidTerms);
         }
@@ -829,6 +832,12 @@ fn count_holder(env: &Env, raise: &mut Raise, holder: &Address) {
     }
     raise.holders += 1;
     set_persistent(env, &key, &true);
+}
+
+fn require_not_protected(env: &Env, holder: &Address) {
+    if holder == &config(env).vault || holder == &env.current_contract_address() {
+        panic_with_error!(env, Error::InvalidTerms);
+    }
 }
 
 fn require_reason(env: &Env, reason: &String) {
