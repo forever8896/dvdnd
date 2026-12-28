@@ -36,7 +36,7 @@ export function Onboarding({ company, onChange }: { company: Company | null; onC
   const [found, setFound] = useState<RegistryRecord | "manual" | null>(null);
   const step = company ? (company.status === CompanyStatus.Pending ? 2 : 3) : found ? 1 : 0;
   return (
-    <main className="page onb">
+    <main className="page onb account-page">
       <Rail labels={STEPS} step={step} />
       <AnimatePresence mode="wait">
         <Stage key={step + (company ? `-${company.id}` : "")}>
@@ -443,7 +443,7 @@ function VerifyStep({ company, onDone }: { company: Company; onDone: () => Promi
     );
 
   return (
-    <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
+    <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 24 }}>
       <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="label">1 · Prove you control the domain</div>
         {!status ? (
@@ -568,7 +568,7 @@ function AgreementStep({ company, onDone }: { company: Company; onDone: () => Pr
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 24 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <span className="pill pill-green" style={{ alignSelf: "flex-start" }}>
           <ShieldCheck size={11} />

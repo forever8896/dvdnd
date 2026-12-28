@@ -2669,3 +2669,89 @@ p {
   text-transform: uppercase;
   color: var(--green);
 }
+
+/* Account pages: shrink grids without clipping content or removing table semantics. */
+.account-page {
+  overflow-wrap: anywhere;
+}
+.account-page :is(section, .grid-cells, .grid-cells > *, .table-wrap) {
+  min-width: 0;
+}
+.account-page .table-wrap {
+  /* Contain absolutely positioned screen-reader labels inside the scroller. */
+  position: relative;
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+}
+.account-page .table {
+  min-width: 640px;
+  overflow-wrap: normal;
+}
+.account-page .table td {
+  overflow-wrap: anywhere;
+}
+.account-page .table-wrap:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .account-page :is(button, a, input:not([type="checkbox"]), select) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .account-page a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .account-page :is(button, .seg, .field, .input-wrap) {
+    max-width: 100%;
+  }
+  .account-page .btn {
+    white-space: normal;
+  }
+  .account-page .seg {
+    flex-wrap: wrap;
+  }
+  .account-page .seg button {
+    flex: 1 1 auto;
+  }
+  .account-page .progress-legend {
+    flex-wrap: wrap;
+  }
+  .account-page label:has(input[type="checkbox"]) {
+    min-height: 44px;
+  }
+  .nav {
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  .nav-right {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .nav-links {
+    display: flex;
+    order: 3;
+    width: 100%;
+    height: auto;
+    overflow-x: auto;
+    gap: 20px;
+  }
+  .nav-links a {
+    flex-shrink: 0;
+  }
+  .nav :is(a, button), .site-footer a {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .site-footer a {
+    display: inline-flex;
+    align-items: center;
+  }
+}

@@ -26,7 +26,7 @@ export default function PortfolioPage() {
 
   if (ready && !investor)
     return (
-      <main id="main-content" className="page">
+      <main id="main-content" className="page account-page">
         <h1 className="h1">Portfolio</h1>
         <div className="empty">
           <div style={{ fontWeight: 800 }}>Sign in to see your portfolio</div>
@@ -54,7 +54,7 @@ export default function PortfolioPage() {
 
   const t = data?.totals;
   return (
-    <main id="main-content" className="page">
+    <main id="main-content" className="page account-page">
       <h1 className="h1">Portfolio</h1>
       {error && <div className="empty" role="alert">Couldn&apos;t load your portfolio: {error}</div>}
       {!data && !error && (
@@ -124,7 +124,7 @@ export default function PortfolioPage() {
               )}
             </div>
             {data.holdings.length ? (
-              <div className="table-wrap">
+              <div className="table-wrap" role="region" aria-label="Holdings table" tabIndex={0}>
                 <table className="table">
                   <thead>
                     <tr>
@@ -234,7 +234,7 @@ export default function PortfolioPage() {
           {data.escrow.length > 0 && (
             <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <h2 className="h2">In escrow</h2>
-              <div className="table-wrap">
+              <div className="table-wrap" role="region" aria-label="Escrow table" tabIndex={0}>
                 <table className="table">
                   <thead>
                     <tr>
