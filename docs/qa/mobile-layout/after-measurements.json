@@ -1,0 +1,570 @@
+[
+  {
+    "name": "dashboard",
+    "width": 375,
+    "scroll": 375,
+    "small": [],
+    "tables": [],
+    "axHeaders": 0,
+    "keyboardScroll": []
+  },
+  {
+    "name": "dashboard",
+    "width": 414,
+    "scroll": 414,
+    "small": [],
+    "tables": [],
+    "axHeaders": 0,
+    "keyboardScroll": []
+  },
+  {
+    "name": "dashboard",
+    "width": 1280,
+    "scroll": 1280,
+    "small": [
+      {
+        "text": "for companies",
+        "width": 201.390625,
+        "height": 22
+      },
+      {
+        "text": "Raise",
+        "width": 35.640625,
+        "height": 58
+      },
+      {
+        "text": "AA",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "text": "View public listing ↗",
+        "width": 596,
+        "height": 16.796875
+      },
+      {
+        "text": "Pay dividend",
+        "width": 140,
+        "height": 37
+      },
+      {
+        "text": "Compliance",
+        "width": 140,
+        "height": 37
+      },
+      {
+        "text": "Docs",
+        "width": 30.34375,
+        "height": 19.5
+      },
+      {
+        "text": "Legal model",
+        "width": 70.0625,
+        "height": 19.5
+      },
+      {
+        "text": "GitHub",
+        "width": 41.390625,
+        "height": 19.5
+      },
+      {
+        "text": "stellar.toml",
+        "width": 62.484375,
+        "height": 19.5
+      }
+    ],
+    "tables": [],
+    "axHeaders": 0,
+    "keyboardScroll": []
+  },
+  {
+    "name": "raise",
+    "width": 375,
+    "scroll": 375,
+    "small": [],
+    "tables": [],
+    "axHeaders": 0,
+    "keyboardScroll": []
+  },
+  {
+    "name": "raise",
+    "width": 414,
+    "scroll": 414,
+    "small": [],
+    "tables": [],
+    "axHeaders": 0,
+    "keyboardScroll": []
+  },
+  {
+    "name": "raise",
+    "width": 1280,
+    "scroll": 1280,
+    "small": [
+      {
+        "text": "for companies",
+        "width": 201.390625,
+        "height": 22
+      },
+      {
+        "text": "Raise",
+        "width": 36.640625,
+        "height": 58
+      },
+      {
+        "text": "AA",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "text": "targetYield",
+        "width": 453.40625,
+        "height": 39
+      },
+      {
+        "text": "max",
+        "width": 430.90625,
+        "height": 39
+      },
+      {
+        "text": "minPct",
+        "width": 453.40625,
+        "height": 39
+      },
+      {
+        "text": "Days",
+        "width": 48.25,
+        "height": 22
+      },
+      {
+        "text": "Minutes (testnet demo)",
+        "width": 144.421875,
+        "height": 22
+      },
+      {
+        "text": "days",
+        "width": 438.375,
+        "height": 39
+      },
+      {
+        "text": "Reg S",
+        "width": 67.453125,
+        "height": 30
+      },
+      {
+        "text": "Reg D 506(c)",
+        "width": 109.953125,
+        "height": 30
+      },
+      {
+        "text": "Both",
+        "width": 60.671875,
+        "height": 30
+      },
+      {
+        "text": "lockup",
+        "width": 438.375,
+        "height": 39
+      },
+      {
+        "text": "maxHolders",
+        "width": 423.109375,
+        "height": 39
+      },
+      {
+        "text": "minTicket",
+        "width": 430.90625,
+        "height": 39
+      },
+      {
+        "text": "compliance",
+        "width": 490,
+        "height": 34
+      },
+      {
+        "text": "Issue token and open raise",
+        "width": 452,
+        "height": 37
+      },
+      {
+        "text": "Docs",
+        "width": 30.34375,
+        "height": 19.5
+      },
+      {
+        "text": "Legal model",
+        "width": 70.0625,
+        "height": 19.5
+      },
+      {
+        "text": "GitHub",
+        "width": 41.390625,
+        "height": 19.5
+      },
+      {
+        "text": "stellar.toml",
+        "width": 62.484375,
+        "height": 19.5
+      }
+    ],
+    "tables": [],
+    "axHeaders": 0,
+    "keyboardScroll": []
+  },
+  {
+    "name": "compliance",
+    "width": 375,
+    "scroll": 375,
+    "small": [],
+    "tables": [
+      {
+        "label": "Holders table",
+        "width": 343,
+        "scroll": 640,
+        "headers": 5,
+        "tabIndex": 0
+      },
+      {
+        "label": "Audit log table",
+        "width": 343,
+        "scroll": 640,
+        "headers": 5,
+        "tabIndex": 0
+      }
+    ],
+    "axHeaders": 10,
+    "keyboardScroll": [
+      {
+        "label": "Holders table",
+        "scrolled": true
+      },
+      {
+        "label": "Audit log table",
+        "scrolled": true
+      }
+    ]
+  },
+  {
+    "name": "compliance",
+    "width": 414,
+    "scroll": 414,
+    "small": [],
+    "tables": [
+      {
+        "label": "Holders table",
+        "width": 382,
+        "scroll": 640,
+        "headers": 5,
+        "tabIndex": 0
+      },
+      {
+        "label": "Audit log table",
+        "width": 382,
+        "scroll": 640,
+        "headers": 5,
+        "tabIndex": 0
+      }
+    ],
+    "axHeaders": 10,
+    "keyboardScroll": [
+      {
+        "label": "Holders table",
+        "scrolled": true
+      },
+      {
+        "label": "Audit log table",
+        "scrolled": true
+      }
+    ]
+  },
+  {
+    "name": "compliance",
+    "width": 1280,
+    "scroll": 1280,
+    "small": [
+      {
+        "text": "for companies",
+        "width": 201.390625,
+        "height": 22
+      },
+      {
+        "text": "Raise",
+        "width": 35.640625,
+        "height": 58
+      },
+      {
+        "text": "AA",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "text": "Raise 1",
+        "width": 74.578125,
+        "height": 30
+      },
+      {
+        "text": "Raise 2",
+        "width": 77.109375,
+        "height": 30
+      },
+      {
+        "text": "Export CSV",
+        "width": 104.609375,
+        "height": 34
+      },
+      {
+        "text": "GAAA…AWHF ↗",
+        "width": 85.8125,
+        "height": 17
+      },
+      {
+        "text": "Freeze",
+        "width": 74.34375,
+        "height": 34
+      },
+      {
+        "text": "Claw back",
+        "width": 97.28125,
+        "height": 34
+      },
+      {
+        "text": "GAAA…AXYZ ↗",
+        "width": 85.8125,
+        "height": 17
+      },
+      {
+        "text": "Unfreeze",
+        "width": 88.9375,
+        "height": 34
+      },
+      {
+        "text": "Claw back",
+        "width": 97.28125,
+        "height": 34
+      },
+      {
+        "text": "Export CSV",
+        "width": 104.609375,
+        "height": 34
+      },
+      {
+        "text": "aaaa…aaaa ↗ (opens transaction on Stellar Explorer in a new tab)",
+        "width": 85.8125,
+        "height": 17
+      },
+      {
+        "text": "agent",
+        "width": 558,
+        "height": 34
+      },
+      {
+        "text": "Hand over",
+        "width": 96.171875,
+        "height": 34
+      },
+      {
+        "text": "Docs",
+        "width": 30.34375,
+        "height": 19.5
+      },
+      {
+        "text": "Legal model",
+        "width": 70.0625,
+        "height": 19.5
+      },
+      {
+        "text": "GitHub",
+        "width": 41.390625,
+        "height": 19.5
+      },
+      {
+        "text": "stellar.toml",
+        "width": 62.484375,
+        "height": 19.5
+      }
+    ],
+    "tables": [
+      {
+        "label": "Holders table",
+        "width": 1016,
+        "scroll": 1016,
+        "headers": 5,
+        "tabIndex": 0
+      },
+      {
+        "label": "Audit log table",
+        "width": 1016,
+        "scroll": 1016,
+        "headers": 5,
+        "tabIndex": 0
+      }
+    ],
+    "axHeaders": 10,
+    "keyboardScroll": []
+  },
+  {
+    "name": "portfolio",
+    "width": 375,
+    "scroll": 375,
+    "small": [],
+    "tables": [
+      {
+        "label": "Holdings table",
+        "width": 343,
+        "scroll": 720,
+        "headers": 6,
+        "tabIndex": 0
+      },
+      {
+        "label": "Escrow table",
+        "width": 343,
+        "scroll": 640,
+        "headers": 5,
+        "tabIndex": 0
+      }
+    ],
+    "axHeaders": 11,
+    "keyboardScroll": [
+      {
+        "label": "Holdings table",
+        "scrolled": true
+      },
+      {
+        "label": "Escrow table",
+        "scrolled": true
+      }
+    ]
+  },
+  {
+    "name": "portfolio",
+    "width": 414,
+    "scroll": 414,
+    "small": [],
+    "tables": [
+      {
+        "label": "Holdings table",
+        "width": 382,
+        "scroll": 720,
+        "headers": 6,
+        "tabIndex": 0
+      },
+      {
+        "label": "Escrow table",
+        "width": 382,
+        "scroll": 640,
+        "headers": 5,
+        "tabIndex": 0
+      }
+    ],
+    "axHeaders": 11,
+    "keyboardScroll": [
+      {
+        "label": "Holdings table",
+        "scrolled": true
+      },
+      {
+        "label": "Escrow table",
+        "scrolled": true
+      }
+    ]
+  },
+  {
+    "name": "portfolio",
+    "width": 1280,
+    "scroll": 1280,
+    "small": [
+      {
+        "text": "dvdnd home",
+        "width": 95.4375,
+        "height": 22
+      },
+      {
+        "text": "Wallet",
+        "width": 38.078125,
+        "height": 58
+      },
+      {
+        "text": "Docs",
+        "width": 32.671875,
+        "height": 58
+      },
+      {
+        "text": "AA",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "text": "Add to calendar",
+        "width": 131.796875,
+        "height": 34
+      },
+      {
+        "text": "AIAndes International Components and ManufacturingChile",
+        "width": 357.875,
+        "height": 36.296875
+      },
+      {
+        "text": "Trade",
+        "width": 67.3125,
+        "height": 34
+      },
+      {
+        "text": "Lock 250",
+        "width": 88.75,
+        "height": 34
+      },
+      {
+        "text": "Unlock",
+        "width": 76.25,
+        "height": 34
+      },
+      {
+        "text": "Andes International Components and Manufacturing",
+        "width": 571.734375,
+        "height": 19.5
+      },
+      {
+        "text": "View raise",
+        "width": 97.390625,
+        "height": 34
+      },
+      {
+        "text": "Docs",
+        "width": 30.34375,
+        "height": 19.5
+      },
+      {
+        "text": "Legal model",
+        "width": 70.0625,
+        "height": 19.5
+      },
+      {
+        "text": "GitHub",
+        "width": 41.390625,
+        "height": 19.5
+      },
+      {
+        "text": "stellar.toml",
+        "width": 62.484375,
+        "height": 19.5
+      }
+    ],
+    "tables": [
+      {
+        "label": "Holdings table",
+        "width": 1216,
+        "scroll": 1216,
+        "headers": 6,
+        "tabIndex": 0
+      },
+      {
+        "label": "Escrow table",
+        "width": 1216,
+        "scroll": 1216,
+        "headers": 5,
+        "tabIndex": 0
+      }
+    ],
+    "axHeaders": 11,
+    "keyboardScroll": []
+  }
+]

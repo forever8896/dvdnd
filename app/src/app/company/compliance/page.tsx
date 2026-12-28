@@ -52,17 +52,17 @@ export default function CompliancePage() {
 
   if (!me)
     return (
-      <main className="page">
+      <main className="page account-page">
         <div className="empty">
           <div style={{ fontWeight: 800 }}>Sign in as a company first.</div>
           <Link href="/signin" className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Sign in</Link>
         </div>
       </main>
     );
-  if (!data) return <main className="page"><div className="skeleton" style={{ height: 240 }} /></main>;
+  if (!data) return <main className="page account-page"><div className="skeleton" style={{ height: 240 }} /></main>;
   if (!data.listings.length)
     return (
-      <main className="page">
+      <main className="page account-page">
         <div className="empty">
           <div style={{ fontWeight: 800 }}>No raises yet</div>
           <div className="muted">Compliance tools appear once you open a raise.</div>
@@ -72,7 +72,7 @@ export default function CompliancePage() {
   const listing = data.listings.find((l) => l.raise.id === selected) ?? data.listings.at(-1)!;
 
   return (
-    <main className="page" style={{ maxWidth: 1080 }}>
+    <main className="page account-page" style={{ maxWidth: 1080 }}>
       <div>
         <div className="label">{data.company.name}</div>
         <h1 className="h1" style={{ marginTop: 6 }}>Compliance</h1>
@@ -160,15 +160,15 @@ function Console({ listing, me }: { listing: Listing; me: Signer }) {
         ) : !list.length ? (
           <div className="empty">No holders yet. They appear once investors claim their tokens.</div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Holders table" tabIndex={0}>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Account</th>
-                  <th className="r">In wallet</th>
-                  <th className="r">In vault</th>
-                  <th>Status</th>
-                  {isCompliance && <th />}
+                  <th scope="col">Account</th>
+                  <th scope="col" className="r">In wallet</th>
+                  <th scope="col" className="r">In vault</th>
+                  <th scope="col">Status</th>
+                  {isCompliance && <th scope="col"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -246,15 +246,15 @@ function Console({ listing, me }: { listing: Listing; me: Signer }) {
             {!log.events.length ? (
               <div className="empty">No compliance actions on this raise{log.truncated ? " within the scanned history" : ""}.</div>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap" role="region" aria-label="Audit log table" tabIndex={0}>
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>When</th>
-                      <th>Action</th>
-                      <th>Reason</th>
-                      <th>By</th>
-                      <th>Transaction</th>
+                      <th scope="col">When</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Reason</th>
+                      <th scope="col">By</th>
+                      <th scope="col">Transaction</th>
                     </tr>
                   </thead>
                   <tbody>

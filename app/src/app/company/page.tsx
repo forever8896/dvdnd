@@ -29,7 +29,7 @@ export default function CompanyHome() {
 
   if (ready && !me)
     return (
-      <main className="page">
+      <main className="page account-page">
         <h1 className="h1">dvdnd for companies</h1>
         <div className="empty">
           <div style={{ fontWeight: 800 }}>Sign in as a company to start</div>
@@ -40,7 +40,7 @@ export default function CompanyHome() {
         </div>
       </main>
     );
-  if (loading && !company) return <main className="page"><div className="skeleton" style={{ height: 240 }} /></main>;
+  if (loading && !company) return <main className="page account-page"><div className="skeleton" style={{ height: 240 }} /></main>;
 
   if (!company || company.status !== CompanyStatus.Active) return <Onboarding company={company} onChange={reload} />;
   return <Dashboard company={company} />;
@@ -74,7 +74,7 @@ function Dashboard({ company }: { company: Company }) {
   }
 
   return (
-    <main className="page">
+    <main className="page account-page">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap" }}>
         <div>
           <div className="label">Company dashboard</div>
@@ -104,7 +104,7 @@ function Dashboard({ company }: { company: Company }) {
         </div>
       )}
       {listing && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 24 }}>
           <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <h2 className="h2">Raise</h2>

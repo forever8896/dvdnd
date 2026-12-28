@@ -63,7 +63,7 @@ export default function RaiseSetup() {
   const [error, setError] = useState<string | null>(null);
 
   if (!me) return <Gate text="Sign in as a company first." href="/signin" cta="Sign in" />;
-  if (!data) return <main className="page"><div className="skeleton" style={{ height: 240 }} /></main>;
+  if (!data) return <main className="page account-page"><div className="skeleton" style={{ height: 240 }} /></main>;
   const { company, listings, fee, testnetVerifier } = data;
   if (company.status !== CompanyStatus.Active) return <Gate text="Finish onboarding first: verify ownership and sign the agreement." href="/company" cta="Continue onboarding" />;
   const open = listings.find((l) => l.raise.state === 0);
@@ -137,7 +137,7 @@ export default function RaiseSetup() {
   }
 
   return (
-    <main className="page" style={{ maxWidth: 1080 }}>
+    <main className="page account-page" style={{ maxWidth: 1080 }}>
       <div>
         <div className="label">{company.name}</div>
         <h1 className="h1" style={{ marginTop: 6 }}>
@@ -149,7 +149,7 @@ export default function RaiseSetup() {
           a share of what you raise.
         </p>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 32 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 32 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <Field id="targetYield" label="Target yield for investors" value={targetYield} onChange={(v) => { setTargetYield(v); setMaxOverride(null); }} suffix="%" hint="Sets the raise size: your yearly dividend pool divided by this yield." />
           <Field id="max" label="Maximum raise" value={String(max)} onChange={setMaxOverride} suffix="USDC" hint={`Suggested ${fmt(suggestedMax)} from ${fmt(pool)} USDC/yr of committed profit.`} />
@@ -273,7 +273,7 @@ function Field({ id, label, value, onChange, suffix, hint }: { id: string; label
 
 function Gate({ text, href, cta }: { text: string; href: string; cta: string }) {
   return (
-    <main className="page">
+    <main className="page account-page">
       <div className="empty">
         <div style={{ fontWeight: 800 }}>{text}</div>
         <Link href={href} className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>
