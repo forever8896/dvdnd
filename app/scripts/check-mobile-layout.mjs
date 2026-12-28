@@ -1,9 +1,11 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const assert = require("node:assert/strict");
-const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE || "playwright-core",
-);
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+// Resolve the optional browser package from either this script or its external install.
+const loadModule = createRequire(import.meta.url);
+const { chromium } = loadModule(process.env.PLAYWRIGHT_MODULE || "playwright-core");
 (async () => {
   const phase = process.argv[2] || "after";
   const fixtures = path.resolve(process.argv[3] || "mobile-fixtures");

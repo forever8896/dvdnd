@@ -44,7 +44,7 @@ MOBILE_AUDIT_OUTPUT=/tmp/dvdnd-mobile pnpm vitest run src/test/mobile-layout.tes
 npm install --prefix /tmp/dvdnd-browser --ignore-scripts playwright-core@1.66.0
 PLAYWRIGHT_MODULE=/tmp/dvdnd-browser/node_modules/playwright-core \
 CHROMIUM_EXECUTABLE=/path/to/chrome \
-node scripts/check-mobile-layout.cjs after /tmp/dvdnd-mobile
+node scripts/check-mobile-layout.mjs after /tmp/dvdnd-mobile
 ```
 
 Use an installed Chromium executable. The checker allows only Google font requests; all application requests are blocked. `MOBILE_FONT_CSS=/path/to/fonts.css` can supply an offline stylesheet with embedded Archivo/JetBrains Mono fonts and their `--font-archivo`/`--font-jetbrains` variables. It exports the screenshots and measurements into the fixture directory, checks root/body scroll widths, mobile target sizes, accessibility headers and keyboard scrolling. `before` mode records baseline failures without asserting the fix.
